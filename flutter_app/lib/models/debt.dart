@@ -16,18 +16,27 @@ class DebtPayment {
   final double amount;
   final String note;
 
-  DebtPayment({required this.date, required this.amount, this.note = ''});
+  /// True when this repayment was paid out of the insurance fund.
+  final bool fromFund;
+
+  DebtPayment(
+      {required this.date,
+      required this.amount,
+      this.note = '',
+      this.fromFund = false});
 
   factory DebtPayment.fromMap(Map<String, dynamic> m) => DebtPayment(
         date: (m['date'] ?? '') as String,
         amount: ((m['amount'] ?? 0) as num).toDouble(),
         note: (m['note'] ?? '') as String,
+        fromFund: (m['fromFund'] ?? false) == true,
       );
 
   Map<String, dynamic> toMap() => {
         'date': date,
         'amount': amount,
         if (note.isNotEmpty) 'note': note,
+        if (fromFund) 'fromFund': true,
       };
 }
 
@@ -56,6 +65,10 @@ class Debt {
   });
 
   double get paid => payments.fold(0.0, (s, p) => s + p.amount);
+
+  /// Portion of [paid] that came from the insurance fund.
+  double get paidFromFund =>
+      payments.where((p) => p.fromFund).fold(0.0, (s, p) => s + p.amount);
   double get outstanding =>
       (principal - paid).clamp(0, double.infinity).toDouble();
   double get progress => principal > 0 ? (paid / principal).clamp(0, 1) : 0;

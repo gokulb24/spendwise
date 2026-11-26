@@ -48,6 +48,57 @@ class _ProfileTabState extends State<ProfileTab> {
     if (mounted) setState(() => _editing = false);
   }
 
+  Future<bool> _confirm(String title, String body, String action) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(body),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<void> _newCode(AppModel m) async {
+    final ok = await _confirm(
+        'Make a new invite code?',
+        'The current code will stop working. Anyone who already joined keeps '
+            'access. Share the new code with people you still want to invite.',
+        'New code');
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final code = await m.regenerateInviteCode();
+      messenger.showSnackBar(SnackBar(content: Text('New invite code: $code')));
+    } catch (e) {
+      messenger
+          .showSnackBar(SnackBar(content: Text('Could not change code. $e')));
+    }
+  }
+
+  Future<void> _removeAccess(AppModel m, String uid, String label) async {
+    final ok = await _confirm(
+        'Remove $label?',
+        '$label will lose access to this family\'s data on all their devices. '
+            'To stop them rejoining, also make a new invite code.',
+        'Remove');
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await m.removeAccess(uid);
+      messenger.showSnackBar(SnackBar(content: Text('$label removed')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not remove. $e')));
+    }
+  }
+
   /// A tappable navigation row used for Money tools / Settings / Reminders.
   Widget _navCard(
     BuildContext context, {
@@ -196,6 +247,38 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                       ],
                     ),
+                    if (m.isOwner)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => _newCode(m),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Make a new code'),
+                        ),
+                      ),
+                    const SizedBox(height: 12),
+                    Text('People with access',
+                        style: context.texts.labelSmall
+                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                    for (final e in m.accessList.entries)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(e.value),
+                        subtitle: e.key == m.family?.ownerUid
+                            ? const Text('Owner')
+                            : (e.key == m.user?.uid ? const Text('You') : null),
+                        trailing: m.isOwner && e.key != m.user?.uid
+                            ? IconButton(
+                                tooltip: 'Remove access',
+                                icon: Icon(Icons.person_remove_outlined,
+                                    color: scheme.error),
+                                onPressed: () =>
+                                    _removeAccess(m, e.key, e.value),
+                              )
+                            : null,
+                      ),
                     const SizedBox(height: 12),
                     Text('Members',
                         style: context.texts.labelSmall

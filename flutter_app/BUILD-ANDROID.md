@@ -71,6 +71,13 @@ family** with that code. Add an expense on one phone; watch it appear on the oth
 ```bash
 flutter build apk --release
 ```
+To give the family a ready-to-use AI assistant, pass your Groq key at build
+time. It is never stored in the repository:
+```bash
+flutter build apk --release --dart-define=GROQ_API_KEY=your_groq_key
+```
+Without it, the assistant asks each person to paste their own free key.
+
 The file lands at:
 ```
 build/app/outputs/flutter-apk/app-release.apk

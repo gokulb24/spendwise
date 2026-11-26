@@ -306,6 +306,8 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
           target: target,
           saved: double.tryParse(_saved.text.trim()) ?? 0,
           deadline: _deadline != null ? ymd(_deadline!) : null,
+          // Keep the insurance-fund share when the goal is edited.
+          fundSaved: widget.goal?.fundSaved ?? 0,
         ));
     if (mounted) Navigator.pop(context);
   }

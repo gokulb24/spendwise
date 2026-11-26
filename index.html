@@ -885,7 +885,7 @@ function showAccount(){
   document.getElementById('acMembers').value=MEMBERS.join('\n');
   showAuth('account');
 }
-function genCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=a[Math.floor(Math.random()*a.length)];return s;}
+function genCode(){const a='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';const r=new Uint8Array(8);crypto.getRandomValues(r);let s='';for(let i=0;i<8;i++)s+=a[r[i]%a.length];return s;}
 function niceErr(e){
   const map={
     'auth/invalid-email':'That email address looks invalid.',
@@ -955,6 +955,8 @@ document.getElementById('cfBtn').onclick=async()=>{
     await fref.set({name,ownerUid:uid,inviteCode:code,memberNames:members,
       members:{[uid]:{name:fb.user.displayName||'',email:fb.user.email||''}},
       createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    // Public code -> family lookup (families themselves can't be listed).
+    await fb.db.collection('invites').doc(code).set({familyId:fref.id});
     await fref.collection('settings').doc('config').set({incomeByMonth:{},budgetsByMonth:{},totalOverrideByMonth:{}});
     await fb.db.collection('users').doc(uid).set({familyId:fref.id,name:fb.user.displayName||'',email:fb.user.email||''},{merge:true});
     await enterFamily(fref.id);
@@ -962,15 +964,19 @@ document.getElementById('cfBtn').onclick=async()=>{
 };
 document.getElementById('jfBtn').onclick=async()=>{
   const code=document.getElementById('jfCode').value.trim().toUpperCase();
-  if(code.length<4){authMsg('Enter the invite code from your family member.','err');return;}
+  if(code.length<6){authMsg('Enter the invite code from your family member.','err');return;}
   authMsg('Joining…','info');
   try{
-    const q=await fb.db.collection('families').where('inviteCode','==',code).limit(1).get();
-    if(q.empty){authMsg('No family found with that code. Please check it.','err');return;}
-    const doc=q.docs[0],uid=fb.user.uid;
-    await doc.ref.update({['members.'+uid]:{name:fb.user.displayName||'',email:fb.user.email||''}});
-    await fb.db.collection('users').doc(uid).set({familyId:doc.id,name:fb.user.displayName||'',email:fb.user.email||''},{merge:true});
-    await enterFamily(doc.id);
+    const inv=await fb.db.collection('invites').doc(code).get();
+    const fid=inv.exists&&inv.data().familyId;
+    if(!fid){authMsg('No family found with that code. Please check it.','err');return;}
+    const uid=fb.user.uid;
+    // The security rules only let a non-member add themselves when their entry
+    // carries the family's current invite code.
+    await fb.db.collection('families').doc(fid).set(
+      {members:{[uid]:{name:fb.user.displayName||'',email:fb.user.email||'',inviteCode:code}}},{merge:true});
+    await fb.db.collection('users').doc(uid).set({familyId:fid,name:fb.user.displayName||'',email:fb.user.email||''},{merge:true});
+    await enterFamily(fid);
   }catch(e){authMsg(niceErr(e),'err');}
 };
 document.getElementById('acSave').onclick=async()=>{

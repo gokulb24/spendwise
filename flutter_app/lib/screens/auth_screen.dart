@@ -88,11 +88,17 @@ class _AuthScreenState extends State<AuthScreen> {
     try {
       await context.read<AppModel>().signInWithGoogle();
     } catch (e) {
-      if (e is GoogleSignInException &&
-          e.code == GoogleSignInExceptionCode.canceled) {
-        // user closed the picker — not an error
-      } else {
-        setState(() => _error = _nice(e));
+      // Always log the real cause — Android reports some setup problems
+      // (e.g. an unregistered signing fingerprint) as "canceled".
+      debugPrint('Google sign-in failed: $e');
+      final desc = e is GoogleSignInException ? (e.description ?? '') : '';
+      final userCancelled = e is GoogleSignInException &&
+          e.code == GoogleSignInExceptionCode.canceled &&
+          (desc.isEmpty || desc.toLowerCase().contains('cancel'));
+      if (!userCancelled) {
+        setState(() => _error = e is GoogleSignInException
+            ? 'Google sign-in failed: ${desc.isEmpty ? e.code.name : desc}'
+            : _nice(e));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -11,10 +11,12 @@ import '../models/expense.dart';
 import '../models/family.dart';
 import '../models/goal.dart';
 import '../models/investment.dart';
+import '../models/payout.dart';
 import '../models/recurring.dart';
 import '../models/reminder.dart';
 import '../services/notification_service.dart';
 import '../utils/format.dart';
+import '../utils/insurance_import.dart';
 import '../utils/summary.dart';
 
 enum AppStage { loading, signedOut, needFamily, ready, loadError }
@@ -40,6 +42,7 @@ class AppModel extends ChangeNotifier {
   List<Debt> debts = [];
   List<Investment> investments = [];
   List<Reminder> reminders = [];
+  List<Payout> payouts = [];
   bool fromCache = false; // true when showing offline-cached data
   bool _recurringRan = false; // generate due recurring entries once per session
 
@@ -185,7 +188,7 @@ class AppModel extends ChangeNotifier {
     } catch (_) {
       // Couldn't verify — proceed to create (rare now that _onAuth guards this).
     }
-    final code = generateInviteCode(uid.hashCode);
+    final code = generateInviteCode();
     final ref = _db.collection('families').doc();
     await ref.set({
       'name': name,
@@ -214,8 +217,8 @@ class AppModel extends ChangeNotifier {
   /// Returns null on success, or a human-readable error.
   Future<String?> joinFamily(String code) async {
     final uid = user!.uid;
-    final invite =
-        await _db.collection('invites').doc(code.trim().toUpperCase()).get();
+    final normalized = code.trim().toUpperCase();
+    final invite = await _db.collection('invites').doc(normalized).get();
     final fid = invite.data()?['familyId'] as String?;
     if (!invite.exists || fid == null || fid.isEmpty) {
       return 'No family found with that code.';
@@ -224,11 +227,14 @@ class AppModel extends ChangeNotifier {
       // Merge ourselves into the members map. Using set(merge:true) with a
       // nested map (rather than a 'members.$uid' field path) is robust for any
       // Firebase UID, including ones that start with a digit.
+      // The security rules only allow a non-member to add themselves when the
+      // entry carries the family's CURRENT invite code.
       await _db.collection('families').doc(fid).set({
         'members': {
           uid: {
             'name': user!.displayName ?? '',
             'email': user!.email ?? '',
+            'inviteCode': normalized,
           }
         }
       }, SetOptions(merge: true));
@@ -245,6 +251,69 @@ class AppModel extends ChangeNotifier {
   Future<void> updateFamily(String name, List<String> memberNames) =>
       _familyDoc.update({'name': name, 'memberNames': memberNames});
 
+  /// True when the signed-in user created (owns) the current family.
+  bool get isOwner =>
+      family != null && user != null && family!.ownerUid == user!.uid;
+
+  /// App users with access to the family: uid -> display label.
+  Map<String, String> get accessList {
+    final out = <String, String>{};
+    family?.members.forEach((uid, v) {
+      final m = v is Map ? v : const {};
+      final name = (m['name'] ?? '').toString().trim();
+      final email = (m['email'] ?? '').toString().trim();
+      out[uid] = name.isNotEmpty ? name : (email.isNotEmpty ? email : 'Member');
+    });
+    return out;
+  }
+
+  /// Owner only: issue a new invite code and retire the old one, so anyone
+  /// holding the old code can no longer join. Returns the new code.
+  Future<String> regenerateInviteCode() async {
+    if (!isOwner) throw StateError('Only the family owner can do this.');
+    final oldCode = family!.inviteCode;
+    final code = generateInviteCode();
+    // Order matters for the rules: the family must carry the new code before
+    // the matching invites/{code} lookup can be published.
+    await _familyDoc.update({'inviteCode': code});
+    await _db.collection('invites').doc(code).set({'familyId': family!.id});
+    if (oldCode.isNotEmpty) {
+      try {
+        await _db.collection('invites').doc(oldCode).delete();
+      } catch (_) {
+        // Old lookup may never have existed (e.g. web-created family).
+      }
+    }
+    return code;
+  }
+
+  /// Owner only: remove someone's access to the family.
+  Future<void> removeAccess(String memberUid) {
+    if (!isOwner) throw StateError('Only the family owner can do this.');
+    if (memberUid == user!.uid) {
+      throw StateError('The owner cannot remove themselves.');
+    }
+    return _familyDoc
+        .update({FieldPath(['members', memberUid]): FieldValue.delete()});
+  }
+
+  /// Called when the family can no longer be read (removed from it, or it was
+  /// deleted): forget it locally and send the user to create/join a family.
+  Future<void> _lostFamilyAccess() async {
+    _cancelDataSubs();
+    _clearData();
+    family = null;
+    final uid = user?.uid;
+    if (uid != null) {
+      try {
+        await _db.collection('users').doc(uid).set(
+            {'familyId': FieldValue.delete()}, SetOptions(merge: true));
+      } catch (_) {}
+    }
+    stage = AppStage.needFamily;
+    notifyListeners();
+  }
+
   DocumentReference<Map<String, dynamic>> get _familyDoc =>
       _db.collection('families').doc(family!.id);
 
@@ -260,6 +329,11 @@ class AppModel extends ChangeNotifier {
       if (d == null) return;
       family = Family.fromMap(fid, d);
       notifyListeners();
+    }, onError: (Object e) {
+      // Removed from the family (or it was deleted): the rules now deny reads.
+      if (e is FirebaseException && e.code == 'permission-denied') {
+        _lostFamilyAccess();
+      }
     }));
 
     _subs.add(
@@ -302,6 +376,12 @@ class AppModel extends ChangeNotifier {
       investments =
           snap.docs.map((d) => Investment.fromMap(d.id, d.data())).toList()
             ..sort((a, b) => b.currentValue.compareTo(a.currentValue));
+      notifyListeners();
+    }));
+
+    _subs.add(fref.collection('payouts').snapshots().listen((snap) {
+      payouts = snap.docs.map((d) => Payout.fromMap(d.id, d.data())).toList()
+        ..sort(_comparePayouts);
       notifyListeners();
     }));
 
@@ -395,6 +475,22 @@ class AppModel extends ChangeNotifier {
         .update({'payments': list.map((e) => e.toMap()).toList()});
   }
 
+  /// Tag (or untag) an existing repayment as paid from the insurance fund.
+  Future<void> setDebtPaymentFromFund(String id, int index, bool fromFund) {
+    final debt = debts.firstWhere((d) => d.id == id);
+    final list = [...debt.payments];
+    final p = list[index];
+    final note = fromFund
+        ? (p.note.isEmpty ? 'From insurance fund' : p.note)
+        : (p.note == 'From insurance fund' ? '' : p.note);
+    list[index] = DebtPayment(
+        date: p.date, amount: p.amount, note: note, fromFund: fromFund);
+    return _familyDoc
+        .collection('debts')
+        .doc(id)
+        .update({'payments': list.map((e) => e.toMap()).toList()});
+  }
+
   Future<void> removeDebtPayment(String id, int index) {
     final debt = debts.firstWhere((d) => d.id == id);
     final list = [...debt.payments]..removeAt(index);
@@ -402,6 +498,180 @@ class AppModel extends ChangeNotifier {
         .collection('debts')
         .doc(id)
         .update({'payments': list.map((e) => e.toMap()).toList()});
+  }
+
+  // ---- insurance fund -----------------------------------------------------
+  // Payouts (insurance claims, arrears, settlements) feed a fund. Money
+  // allocated from the fund is recorded on the real SpendWise debts (payments
+  // tagged `fromFund`) and goals (`fundSaved`), so balances stay consistent.
+
+  /// Received first, then in progress, then pending; biggest first within.
+  static int _comparePayouts(Payout a, Payout b) {
+    final s = a.status.index.compareTo(b.status.index);
+    return s != 0 ? s : b.amount.compareTo(a.amount);
+  }
+
+  double get fundTotal => payouts.fold(0.0, (s, p) => s + p.amount);
+  double get fundReceived =>
+      payouts.where((p) => p.isReceived).fold(0.0, (s, p) => s + p.amount);
+  double get fundToReceive => fundTotal - fundReceived;
+  double get fundToDebts => debts.fold(0.0, (s, d) => s + d.paidFromFund);
+  double get fundToGoals => goals.fold(0.0, (s, g) => s + g.fundSaved);
+  double get fundAllocated => fundToDebts + fundToGoals;
+
+  /// Cash actually received that hasn't been allocated yet (can go negative).
+  double get fundAvailable => fundReceived - fundAllocated;
+
+  /// All payouts (received or not) not yet allocated.
+  double get fundUnallocated => fundTotal - fundAllocated;
+
+  Future<void> savePayout(Payout p) {
+    final col = _familyDoc.collection('payouts');
+    return p.id.isEmpty ? col.add(p.toMap()) : col.doc(p.id).set(p.toMap());
+  }
+
+  Future<void> deletePayout(String id) =>
+      _familyDoc.collection('payouts').doc(id).delete();
+
+  Future<void> setPayoutStatus(String id, PayoutStatus s) => _familyDoc
+      .collection('payouts')
+      .doc(id)
+      .update({'status': s.name, if (s == PayoutStatus.received) 'date': todayIso()});
+
+  /// Pay toward a debt out of the insurance fund.
+  Future<void> allocateToDebt(String debtId, double amount, String date,
+          {String note = ''}) =>
+      addDebtPayment(
+          debtId,
+          DebtPayment(
+              date: date,
+              amount: amount,
+              note: note.isEmpty ? 'From insurance fund' : note,
+              fromFund: true));
+
+  /// Set money aside for a goal out of the insurance fund.
+  Future<void> allocateToGoal(String goalId, double amount) =>
+      _familyDoc.collection('goals').doc(goalId).update({
+        'saved': FieldValue.increment(amount),
+        'fundSaved': FieldValue.increment(amount),
+      });
+
+  /// Undo part of a goal's fund allocation (never below zero).
+  Future<void> unallocateFromGoal(String goalId, double amount) {
+    final g = goals.firstWhere((x) => x.id == goalId);
+    final take = amount.clamp(0, g.fundSaved).toDouble();
+    return _familyDoc.collection('goals').doc(goalId).update({
+      'saved': FieldValue.increment(-take),
+      'fundSaved': FieldValue.increment(-take),
+    });
+  }
+
+  /// Merge an Insurance Fund backup into this family. Safe to run again:
+  /// payouts, debts and goals are matched by name, and debt payments already
+  /// present (same date + amount + fund tag) are skipped.
+  /// Returns a short summary for the user.
+  Future<String> importInsuranceFund(InsuranceImport data) async {
+    String key(String s) => s.trim().toLowerCase();
+    var addedPayouts = 0, updatedPayouts = 0, newDebts = 0, newPayments = 0;
+    var newGoals = 0;
+
+    // Payouts: update the one with the same name, else add.
+    final byName = {for (final p in payouts) key(p.name): p};
+    final batch = _db.batch();
+    final payCol = _familyDoc.collection('payouts');
+    for (final p in data.payouts) {
+      final existing = byName[key(p.name)];
+      if (existing != null) {
+        batch.set(payCol.doc(existing.id), p.toMap());
+        updatedPayouts++;
+      } else {
+        batch.set(payCol.doc(), p.toMap());
+        addedPayouts++;
+      }
+    }
+
+    // Debts: add the fund payments to the matching SpendWise debt, else create.
+    final debtCol = _familyDoc.collection('debts');
+    final debtsByName = {for (final d in debts) key(d.name): d};
+    for (final d in data.debts) {
+      final existing = debtsByName[key(d.name)];
+      if (existing == null) {
+        batch.set(
+            debtCol.doc(),
+            Debt(
+              id: '',
+              name: d.name,
+              type: d.type,
+              principal: d.principal,
+              rate: d.rate,
+              emi: 0,
+              startDate: '', // the backup doesn't record when a loan was taken
+              payments: [...d.payments]
+                ..sort((a, b) => b.date.compareTo(a.date)),
+              closed: false,
+            ).toMap());
+        newDebts++;
+        newPayments += d.payments.length;
+      } else {
+        bool same(DebtPayment a, DebtPayment b) =>
+            a.date == b.date && a.amount == b.amount && a.fromFund == b.fromFund;
+        // Count duplicates so repeated identical payments are kept as many
+        // times as the backup has them.
+        final have = [...existing.payments];
+        final toAdd = <DebtPayment>[];
+        for (final p in d.payments) {
+          final i = have.indexWhere((h) => same(h, p));
+          if (i >= 0) {
+            have.removeAt(i);
+          } else {
+            toAdd.add(p);
+          }
+        }
+        if (toAdd.isNotEmpty) {
+          final list = [...existing.payments, ...toAdd]
+            ..sort((a, b) => b.date.compareTo(a.date));
+          batch.update(debtCol.doc(existing.id),
+              {'payments': list.map((e) => e.toMap()).toList()});
+          newPayments += toAdd.length;
+        }
+      }
+    }
+
+    // Goals: create, or top up the fund share of a matching goal.
+    final goalCol = _familyDoc.collection('goals');
+    final goalsByName = {for (final g in goals) key(g.name): g};
+    for (final g in data.goals) {
+      final existing = goalsByName[key(g.name)];
+      if (existing == null) {
+        batch.set(
+            goalCol.doc(),
+            Goal(
+                    id: '',
+                    name: g.name,
+                    type: 'savings',
+                    target: g.target,
+                    saved: g.funded,
+                    fundSaved: g.funded)
+                .toMap());
+        newGoals++;
+      } else if (g.funded > existing.fundSaved) {
+        final extra = g.funded - existing.fundSaved;
+        batch.update(goalCol.doc(existing.id), {
+          'saved': FieldValue.increment(extra),
+          'fundSaved': FieldValue.increment(extra),
+        });
+      }
+    }
+
+    await batch.commit();
+    final parts = <String>[
+      if (addedPayouts > 0) '$addedPayouts payouts added',
+      if (updatedPayouts > 0) '$updatedPayouts payouts updated',
+      if (newDebts > 0) '$newDebts loans added',
+      if (newPayments > 0) '$newPayments repayments recorded',
+      if (newGoals > 0) '$newGoals goals added',
+    ];
+    return parts.isEmpty ? 'Everything was already up to date.' : parts.join(' · ');
   }
 
   // ---- investments --------------------------------------------------------
@@ -598,6 +868,7 @@ class AppModel extends ChangeNotifier {
     debts = [];
     investments = [];
     reminders = [];
+    payouts = [];
     _recurringRan = false;
     currentMonth = ym(DateTime.now());
   }

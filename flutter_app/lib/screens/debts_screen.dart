@@ -269,6 +269,9 @@ class _DebtCard extends StatelessWidget {
     final amt = TextEditingController(
         text: debt.emi > 0 ? debt.emi.round().toString() : '');
     DateTime date = DateTime.now();
+    var fromFund = false;
+    // Only families that use the Insurance fund see the switch.
+    final usesFund = m.payouts.isNotEmpty;
     final result = await showDialog<DebtPayment>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -301,6 +304,14 @@ class _DebtCard extends StatelessWidget {
                   ),
                 ],
               ),
+              if (usesFund)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: fromFund,
+                  onChanged: (v) => setSt(() => fromFund = v),
+                  title: const Text('Paid from insurance fund'),
+                  subtitle: Text('${inr(m.fundAvailable)} available in the fund'),
+                ),
             ],
           ),
           actions: [
@@ -310,7 +321,13 @@ class _DebtCard extends StatelessWidget {
               onPressed: () {
                 final a = double.tryParse(amt.text.trim()) ?? 0;
                 if (a <= 0) return;
-                Navigator.pop(c, DebtPayment(date: ymd(date), amount: a));
+                Navigator.pop(
+                    c,
+                    DebtPayment(
+                        date: ymd(date),
+                        amount: a,
+                        note: fromFund ? 'From insurance fund' : '',
+                        fromFund: fromFund));
               },
               child: const Text('Save'),
             ),
@@ -332,9 +349,13 @@ class _DebtCard extends StatelessWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      builder: (_) {
+      // Rebuild when data changes so tagging a payment updates in place.
+      builder: (_) => ListenableBuilder(
+        listenable: m,
+        builder: (context, _) {
         final live =
             m.debts.firstWhere((d) => d.id == debt.id, orElse: () => debt);
+        final usesFund = m.payouts.isNotEmpty;
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
@@ -358,16 +379,40 @@ class _DebtCard extends StatelessWidget {
                     final p = live.payments[i];
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.check_circle_outline),
+                      leading: Icon(
+                          p.fromFund
+                              ? Icons.health_and_safety
+                              : Icons.check_circle_outline,
+                          color: p.fromFund ? context.scheme.primary : null),
                       title: Text(inr(p.amount)),
-                      subtitle: Text(fmtDay(p.date)),
-                      trailing: IconButton(
-                        icon: Icon(Icons.delete_outline,
-                            color: context.semantic.negative),
-                        onPressed: () {
-                          m.removeDebtPayment(live.id, i);
-                          Navigator.pop(context);
-                        },
+                      subtitle: Text([
+                        fmtDay(p.date),
+                        if (p.fromFund) 'From insurance fund',
+                      ].join(' · ')),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (usesFund || p.fromFund)
+                            IconButton(
+                              tooltip: p.fromFund
+                                  ? 'Not paid from insurance fund'
+                                  : 'Mark as paid from insurance fund',
+                              icon: Icon(p.fromFund
+                                  ? Icons.remove_moderator_outlined
+                                  : Icons.add_moderator_outlined),
+                              onPressed: () => m.setDebtPaymentFromFund(
+                                  live.id, i, !p.fromFund),
+                            ),
+                          IconButton(
+                            tooltip: 'Delete payment',
+                            icon: Icon(Icons.delete_outline,
+                                color: context.semantic.negative),
+                            onPressed: () {
+                              m.removeDebtPayment(live.id, i);
+                              Navigator.pop(context);
+                            },
+                          ),
+                        ],
                       ),
                     );
                   }),
@@ -375,7 +420,8 @@ class _DebtCard extends StatelessWidget {
             ),
           ),
         );
-      },
+        },
+      ),
     );
   }
 }
