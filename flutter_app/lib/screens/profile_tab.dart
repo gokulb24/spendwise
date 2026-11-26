@@ -280,10 +280,15 @@ class _ProfileTabState extends State<ProfileTab> {
                             : null,
                       ),
                     const SizedBox(height: 12),
-                    Text('Members',
+                    Text('Tracked people',
                         style: context.texts.labelSmall
                             ?.copyWith(color: scheme.onSurfaceVariant)),
-                    const SizedBox(height: 6),
+                    Text(
+                        'Whose spending and income you track. They don\'t '
+                        'need the app; tap the pencil above to edit.',
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,

@@ -272,10 +272,15 @@ void main() {
       expect(find.text('Interest-free debt'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      // Allocate sheet opens and lists open loans.
-      await tester.tap(find.text('Allocate from the fund'));
+      // Allocate sheet opens (its own "Available cash:" line proves it).
+      final btn = find.widgetWithText(FilledButton, 'Allocate from the fund');
+      await tester.scrollUntilVisible(btn, 200);
+      await tester.ensureVisible(btn);
       await tester.pumpAndSettle();
-      expect(find.text('Allocate from the fund'), findsOneWidget);
+      await tester.tap(btn, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Available cash:'), findsOneWidget);
+      expect(find.text('Pay a loan'), findsOneWidget);
       expect(tester.takeException(), isNull);
       m.dispose();
     });

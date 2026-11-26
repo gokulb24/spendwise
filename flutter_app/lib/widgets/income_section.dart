@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -16,7 +18,7 @@ class IncomeSection extends StatelessWidget {
     final scheme = context.scheme;
     return SectionCard(
       title: 'Monthly Income by Member',
-      subtitle: '· ${monthLabel(m.currentMonth)}',
+      subtitle: monthLabel(m.currentMonth),
       child: LayoutBuilder(builder: (context, c) {
         final cols = c.maxWidth >= 640 ? 3 : 2;
         return Column(
@@ -89,8 +91,21 @@ class _IncomeFieldState extends State<_IncomeField> {
     if (!_c.selection.isValid && _c.text != t) _c.text = t;
   }
 
+  // Save shortly after typing stops, and on leaving the screen, so a value
+  // isn't lost when the user navigates away without pressing Enter.
+  Timer? _debounce;
+  late final AppModel _model = context.read<AppModel>();
+
+  void _save() {
+    _debounce?.cancel();
+    _debounce = null;
+    final v = double.tryParse(_c.text.trim()) ?? 0;
+    if (v != widget.value) _model.setIncome(widget.member, v);
+  }
+
   @override
   void dispose() {
+    if (_debounce != null) _save();
     _c.dispose();
     super.dispose();
   }
@@ -113,6 +128,10 @@ class _IncomeFieldState extends State<_IncomeField> {
           controller: _c,
           keyboardType: TextInputType.number,
           decoration: const InputDecoration(prefixText: '₹ ', hintText: '0'),
+          onChanged: (_) {
+            _debounce?.cancel();
+            _debounce = Timer(const Duration(milliseconds: 800), _save);
+          },
           onSubmitted: (v) =>
               m.setIncome(widget.member, double.tryParse(v.trim()) ?? 0),
           onTapOutside: (_) =>
