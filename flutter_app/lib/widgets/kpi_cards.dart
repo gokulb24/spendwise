@@ -43,7 +43,7 @@ class KpiCards extends StatelessWidget {
           crossAxisCount: cols,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
-          mainAxisExtent: 112,
+          mainAxisExtent: 124,
         ),
         children: cards,
       );
@@ -75,11 +75,11 @@ class _KpiTile extends StatelessWidget {
             ? sem.warning
             : scheme.primary;
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
         color: scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+        border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -100,12 +100,16 @@ class _KpiTile extends StatelessWidget {
               ),
             ],
           ),
-          Text(value,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.texts.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: valueColor ?? scheme.onSurface)),
+          // Large figure; shrinks to fit rather than being cut off.
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value,
+                maxLines: 1,
+                style: context.texts.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: valueColor ?? scheme.onSurface)),
+          ),
           if (barPct != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(4),

@@ -50,8 +50,15 @@ class DebtsScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
+              boxShadow: [
+                BoxShadow(
+                  color: context.gloss.heroShadow,
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
+                ),
+              ],
               gradient: LinearGradient(
-                colors: [scheme.primary, scheme.primaryContainer],
+                colors: context.gloss.heroColors,
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -62,17 +69,17 @@ class DebtsScreen extends StatelessWidget {
               children: [
                 Text('TOTAL OUTSTANDING',
                     style: context.texts.labelSmall?.copyWith(
-                        color: scheme.onPrimary.withValues(alpha: 0.9),
+                        color: context.gloss.onHero.withValues(alpha: 0.9),
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.5)),
                 const SizedBox(height: 6),
                 Text(inr(m.totalOutstanding),
                     style: context.texts.headlineMedium?.copyWith(
-                        color: scheme.onPrimary, fontWeight: FontWeight.w800)),
+                        color: context.gloss.onHero, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 2),
                 Text('${debts.where((d) => !d.isFullyPaid).length} active loan(s)',
                     style: context.texts.bodySmall?.copyWith(
-                        color: scheme.onPrimary.withValues(alpha: 0.9))),
+                        color: context.gloss.onHero.withValues(alpha: 0.9))),
               ],
             ),
           ),

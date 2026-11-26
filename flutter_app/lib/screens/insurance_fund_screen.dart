@@ -80,7 +80,7 @@ class _FundHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    final on = scheme.onPrimary;
+    final on = context.gloss.onHero;
     final soft = on.withValues(alpha: 0.9);
     final pct = m.fundTotal > 0 ? m.fundReceived / m.fundTotal : 0.0;
 
@@ -103,8 +103,15 @@ class _FundHero extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
+        boxShadow: [
+          BoxShadow(
+            color: context.gloss.heroShadow,
+            blurRadius: 28,
+            offset: const Offset(0, 12),
+          ),
+        ],
         gradient: LinearGradient(
-          colors: [scheme.primary, scheme.primaryContainer],
+          colors: context.gloss.heroColors,
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),

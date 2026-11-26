@@ -57,11 +57,14 @@ class FamilyExpenseApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: themeController),
         ChangeNotifierProvider.value(value: appLock),
       ],
+      // Material You: colours come from the phone's wallpaper (Android 12+),
+      // falling back to a deep sapphire. The premium glass styling is built
+      // on top of whichever single hue that gives.
       child: DynamicColorBuilder(
         builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-          final lightScheme = lightDynamic ??
+          final lightScheme = lightDynamic?.harmonized() ??
               ColorScheme.fromSeed(seedColor: kBrandSeed);
-          final darkScheme = darkDynamic ??
+          final darkScheme = darkDynamic?.harmonized() ??
               ColorScheme.fromSeed(
                   seedColor: kBrandSeed, brightness: Brightness.dark);
           return Consumer<ThemeController>(
