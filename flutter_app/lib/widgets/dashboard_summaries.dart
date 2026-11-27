@@ -152,12 +152,17 @@ class _BudgetBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.texts.bodyMedium)),
-            Text(
-                budget > 0
-                    ? '${inr(spent)} / ${inr(budget)}'
-                    : '${inr(spent)} · no budget',
-                style: context.texts.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
+            const SizedBox(width: 8),
+            // Flexible so very large system text wraps instead of overflowing.
+            Flexible(
+              child: Text(
+                  budget > 0
+                      ? '${inr(spent)} / ${inr(budget)}'
+                      : '${inr(spent)} · no budget',
+                  textAlign: TextAlign.right,
+                  style: context.texts.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant)),
+            ),
           ]),
           const SizedBox(height: 6),
           ClipRRect(

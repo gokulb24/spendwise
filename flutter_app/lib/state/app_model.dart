@@ -9,6 +9,7 @@ import '../data/constants.dart';
 import '../models/debt.dart';
 import '../models/expense.dart';
 import '../models/family.dart';
+import '../models/fund_use.dart';
 import '../models/goal.dart';
 import '../models/investment.dart';
 import '../models/payout.dart';
@@ -43,6 +44,7 @@ class AppModel extends ChangeNotifier {
   List<Investment> investments = [];
   List<Reminder> reminders = [];
   List<Payout> payouts = [];
+  List<FundUse> fundUses = [];
   bool fromCache = false; // true when showing offline-cached data
   bool _recurringRan = false; // generate due recurring entries once per session
 
@@ -385,6 +387,12 @@ class AppModel extends ChangeNotifier {
       notifyListeners();
     }));
 
+    _subs.add(fref.collection('fundUses').snapshots().listen((snap) {
+      fundUses = snap.docs.map((d) => FundUse.fromMap(d.id, d.data())).toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+      notifyListeners();
+    }));
+
     _subs.add(fref.collection('reminders').snapshots().listen((snap) {
       reminders = snap.docs.map((d) => Reminder.fromMap(d.id, d.data())).toList()
         ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
@@ -517,7 +525,18 @@ class AppModel extends ChangeNotifier {
   double get fundToReceive => fundTotal - fundReceived;
   double get fundToDebts => debts.fold(0.0, (s, d) => s + d.paidFromFund);
   double get fundToGoals => goals.fold(0.0, (s, g) => s + g.fundSaved);
-  double get fundAllocated => fundToDebts + fundToGoals;
+  /// Bought outright from the fund (bike, phone, …).
+  double get fundSpent => fundUses
+      .where((u) => !u.isLend)
+      .fold(0.0, (s, u) => s + u.amount);
+
+  /// Given to people and not paid back yet. Money they return goes back
+  /// into available cash.
+  double get fundLentOut =>
+      fundUses.where((u) => u.isLend).fold(0.0, (s, u) => s + u.stillOut);
+
+  double get fundAllocated =>
+      fundToDebts + fundToGoals + fundSpent + fundLentOut;
 
   /// Cash actually received that hasn't been allocated yet (can go negative).
   double get fundAvailable => fundReceived - fundAllocated;
@@ -528,6 +547,21 @@ class AppModel extends ChangeNotifier {
   Future<void> savePayout(Payout p) {
     final col = _familyDoc.collection('payouts');
     return p.id.isEmpty ? col.add(p.toMap()) : col.doc(p.id).set(p.toMap());
+  }
+
+  Future<void> saveFundUse(FundUse u) {
+    final col = _familyDoc.collection('fundUses');
+    return u.id.isEmpty ? col.add(u.toMap()) : col.doc(u.id).set(u.toMap());
+  }
+
+  Future<void> deleteFundUse(String id) =>
+      _familyDoc.collection('fundUses').doc(id).delete();
+
+  /// Record money a person paid back (never more than they owe).
+  Future<void> recordFundReturn(String id, double amount) {
+    final u = fundUses.firstWhere((x) => x.id == id);
+    final total = (u.returned + amount).clamp(0, u.amount).toDouble();
+    return _familyDoc.collection('fundUses').doc(id).update({'returned': total});
   }
 
   Future<void> deletePayout(String id) =>
@@ -555,6 +589,18 @@ class AppModel extends ChangeNotifier {
         'saved': FieldValue.increment(amount),
         'fundSaved': FieldValue.increment(amount),
       });
+
+  /// Create a new savings goal funded straight from the insurance fund.
+  Future<void> createGoalFromFund(
+          String name, double target, double amount) =>
+      _familyDoc.collection('goals').add(Goal(
+            id: '',
+            name: name,
+            type: 'savings',
+            target: target,
+            saved: amount,
+            fundSaved: amount,
+          ).toMap());
 
   /// Undo part of a goal's fund allocation (never below zero).
   Future<void> unallocateFromGoal(String goalId, double amount) {
@@ -869,6 +915,7 @@ class AppModel extends ChangeNotifier {
     investments = [];
     reminders = [];
     payouts = [];
+    fundUses = [];
     _recurringRan = false;
     currentMonth = ym(DateTime.now());
   }

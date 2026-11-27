@@ -117,9 +117,12 @@ class ReportsTab extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label,
-              style: context.texts.bodyMedium
-                  ?.copyWith(color: context.scheme.onSurfaceVariant)),
+          Flexible(
+            child: Text(label,
+                style: context.texts.bodyMedium
+                    ?.copyWith(color: context.scheme.onSurfaceVariant)),
+          ),
+          const SizedBox(width: 12),
           Flexible(
             child: Text(value,
                 textAlign: TextAlign.right,

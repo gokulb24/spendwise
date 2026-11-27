@@ -63,12 +63,17 @@ class _ExpensesTabState extends State<ExpensesTab> {
         // header
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Row(
+          // Wrap: with very large system text the month chip drops below
+          // the title instead of overflowing.
+          child: Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 4,
             children: [
               Text('Expenses',
                   style: context.texts.headlineSmall
                       ?.copyWith(fontWeight: FontWeight.w700)),
-              const Spacer(),
               _MonthChip(m: m),
             ],
           ),

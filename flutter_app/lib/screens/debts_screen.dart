@@ -33,7 +33,6 @@ class DebtsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = context.watch<AppModel>();
-    final scheme = context.scheme;
     final debts = m.debts;
     return Scaffold(
       appBar: AppBar(title: const Text('Debt tracker')),

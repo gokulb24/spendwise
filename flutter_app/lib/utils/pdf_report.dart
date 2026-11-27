@@ -6,7 +6,11 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
 
 import '../data/constants.dart';
+import '../models/debt.dart';
 import '../models/expense.dart';
+import '../models/fund_use.dart';
+import '../models/goal.dart';
+import '../models/payout.dart';
 import 'format.dart';
 import 'summary.dart';
 
@@ -64,7 +68,7 @@ Future<Uint8List> buildMonthlyReport({
         margin: const pw.EdgeInsets.fromLTRB(28, 0, 28, 36),
       ),
       header: (ctx) => ctx.pageNumber == 1
-          ? _headerBand(label, generated)
+          ? _headerBand('Family Expense Report', '$label  ·  INR', generated)
           : pw.SizedBox(height: 8),
       footer: (ctx) => pw.Padding(
         padding: const pw.EdgeInsets.only(top: 6),
@@ -98,14 +102,14 @@ Future<Uint8List> buildMonthlyReport({
   return doc.save();
 }
 
-pw.Widget _headerBand(String label, String generated) => pw.Container(
+pw.Widget _headerBand(String title, String label, String generated) => pw.Container(
       color: _navy,
       padding: const pw.EdgeInsets.fromLTRB(28, 16, 28, 14),
       margin: const pw.EdgeInsets.only(bottom: 2),
       child: pw.Column(
         crossAxisAlignment: pw.CrossAxisAlignment.start,
         children: [
-          pw.Text('Family Expense Report',
+          pw.Text(title,
               style: pw.TextStyle(
                   color: PdfColors.white,
                   fontSize: 18,
@@ -114,7 +118,7 @@ pw.Widget _headerBand(String label, String generated) => pw.Container(
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
             children: [
-              pw.Text('$label  ·  INR',
+              pw.Text(label,
                   style: pw.TextStyle(
                       color: PdfColors.white, fontSize: 11)),
               pw.Text('Generated $generated',
@@ -265,4 +269,244 @@ pw.Widget _expenseTable(List<Expense> sorted) {
       5: pw.Alignment.centerLeft,
     },
   );
+}
+
+
+// ---------------------------------------------------------------------------
+// Insurance fund report
+
+String _fullDay(String iso) {
+  if (iso.isEmpty) return '-';
+  try {
+    return DateFormat('dd MMM yyyy').format(DateTime.parse(iso));
+  } catch (_) {
+    return iso;
+  }
+}
+
+pw.Widget _table(List<String> headers, List<List<String>> rows,
+    {Set<int> right = const {}}) {
+  return pw.TableHelper.fromTextArray(
+    headers: headers,
+    data: rows,
+    headerStyle: pw.TextStyle(
+        color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: 9),
+    headerDecoration: pw.BoxDecoration(color: _accent),
+    cellStyle: const pw.TextStyle(fontSize: 8.5),
+    cellHeight: 17,
+    oddRowDecoration: pw.BoxDecoration(color: _zebra),
+    cellAlignments: {
+      for (var i = 0; i < headers.length; i++)
+        i: right.contains(i)
+            ? pw.Alignment.centerRight
+            : pw.Alignment.centerLeft,
+    },
+  );
+}
+
+pw.Widget _emptyNote(String text) => pw.Container(
+      padding: const pw.EdgeInsets.all(10),
+      decoration: pw.BoxDecoration(
+        border: pw.Border.all(color: PdfColor.fromInt(0xFFE2E8F0)),
+        borderRadius: pw.BorderRadius.circular(6),
+      ),
+      alignment: pw.Alignment.center,
+      child: pw.Text(text, style: pw.TextStyle(color: _slate, fontSize: 9.5)),
+    );
+
+/// Build the insurance fund report (payouts received and what they were
+/// used for) and open the OS share sheet to save, print or share it.
+Future<void> shareInsuranceFundReport({
+  required List<Payout> payouts,
+  required List<Debt> debts,
+  required List<Goal> goals,
+  List<FundUse> uses = const [],
+}) async {
+  final bytes = await buildInsuranceFundReport(
+      payouts: payouts, debts: debts, goals: goals, uses: uses);
+  final stamp = DateFormat('yyyy-MM-dd').format(DateTime.now());
+  await Printing.sharePdf(
+      bytes: bytes, filename: 'insurance-fund-report-$stamp.pdf');
+}
+
+Future<Uint8List> buildInsuranceFundReport({
+  required List<Payout> payouts,
+  required List<Debt> debts,
+  required List<Goal> goals,
+  List<FundUse> uses = const [],
+}) async {
+  final doc = pw.Document();
+  final now = DateTime.now();
+  final generated = DateFormat('dd MMM yyyy').format(now);
+
+  final total = payouts.fold(0.0, (s, p) => s + p.amount);
+  final received =
+      payouts.where((p) => p.isReceived).fold(0.0, (s, p) => s + p.amount);
+  final toDebts = debts.fold(0.0, (s, d) => s + d.paidFromFund);
+  final toGoals = goals.fold(0.0, (s, g) => s + g.fundSaved);
+  final spends = uses.where((u) => !u.isLend).toList()
+    ..sort((a, b) => a.date.compareTo(b.date));
+  final lends = uses.where((u) => u.isLend).toList()
+    ..sort((a, b) => a.date.compareTo(b.date));
+  final spent = spends.fold(0.0, (s, u) => s + u.amount);
+  final lentOut = lends.fold(0.0, (s, u) => s + u.stillOut);
+  final lentTotal = lends.fold(0.0, (s, u) => s + u.amount);
+  final lentBack = lends.fold(0.0, (s, u) => s + u.returned);
+  final used = toDebts + toGoals + spent + lentOut;
+  final available = received - used;
+
+  String share(double v) =>
+      received > 0 ? '${(v / received * 100).round()}%' : '-';
+
+  final cards = <List<String>>[
+    ['TOTAL EXPECTED', rs(total)],
+    ['RECEIVED', rs(received)],
+    ['STILL TO RECEIVE', rs(total - received)],
+    ['USED', rs(used)],
+    ['AVAILABLE CASH', rs(available)],
+  ];
+
+  final sortedPayouts = [...payouts]..sort((a, b) {
+      final byStatus = a.status.index.compareTo(b.status.index);
+      return byStatus != 0 ? byStatus : a.date.compareTo(b.date);
+    });
+
+  final fundPayments = <(String, String, DebtPayment)>[
+    for (final d in debts)
+      for (final p in d.payments)
+        if (p.fromFund) (p.date, d.name, p),
+  ]..sort((a, b) => a.$1.compareTo(b.$1));
+
+  final fundedDebts = debts.where((d) => d.paidFromFund > 0).toList();
+  final fundedGoals = goals.where((g) => g.fundSaved > 0).toList();
+
+  doc.addPage(
+    pw.MultiPage(
+      pageTheme: pw.PageTheme(
+        pageFormat: PdfPageFormat.a4,
+        margin: const pw.EdgeInsets.fromLTRB(28, 0, 28, 36),
+      ),
+      header: (ctx) => ctx.pageNumber == 1
+          ? _headerBand('Insurance Fund Report',
+              'Payouts and how they were used  ·  INR', generated)
+          : pw.SizedBox(height: 8),
+      footer: (ctx) => pw.Padding(
+        padding: const pw.EdgeInsets.only(top: 6),
+        child: pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('SpendWise',
+                style: pw.TextStyle(fontSize: 8, color: _greyC)),
+            pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+                style: pw.TextStyle(fontSize: 8, color: _greyC)),
+          ],
+        ),
+      ),
+      build: (ctx) => [
+        pw.SizedBox(height: 14),
+        _summaryCards(cards),
+        pw.SizedBox(height: 20),
+        _section('Where the money went'),
+        _table(
+          ['Used for', 'Amount', 'Share of received'],
+          [
+            ['Loans paid off', rs(toDebts), share(toDebts)],
+            ['Goals funded', rs(toGoals), share(toGoals)],
+            ['Spent (purchases etc.)', rs(spent), share(spent)],
+            ['Lent to people (not yet paid back)', rs(lentOut),
+              share(lentOut)],
+            ['Not used yet (available)', rs(available), share(available)],
+            ['Total received', rs(received), received > 0 ? '100%' : '-'],
+          ],
+          right: {1, 2},
+        ),
+        pw.SizedBox(height: 18),
+        _section('Payouts (${payouts.length})'),
+        payouts.isEmpty
+            ? _emptyNote('No payouts recorded.')
+            : _table(
+                ['Payout', 'Status', 'Date', 'Amount', 'Note'],
+                [
+                  for (final p in sortedPayouts)
+                    [p.name, p.status.label, _fullDay(p.date), rs(p.amount),
+                      p.note],
+                ],
+                right: {3},
+              ),
+        pw.SizedBox(height: 18),
+        _section('Loans paid from the fund'),
+        fundedDebts.isEmpty
+            ? _emptyNote('No loans paid from the fund yet.')
+            : _table(
+                ['Loan', 'Borrowed', 'Paid from fund', 'Still owed'],
+                [
+                  for (final d in fundedDebts)
+                    [d.name, rs(d.principal), rs(d.paidFromFund),
+                      rs(d.outstanding)],
+                  ['Total', '', rs(toDebts), ''],
+                ],
+                right: {1, 2, 3},
+              ),
+        if (fundPayments.isNotEmpty) ...[
+          pw.SizedBox(height: 10),
+          pw.Text('Repayments from the fund',
+              style: pw.TextStyle(
+                  fontSize: 10, color: _slate, fontWeight: pw.FontWeight.bold)),
+          pw.SizedBox(height: 4),
+          _table(
+            ['Date', 'Loan', 'Amount', 'Note'],
+            [
+              for (final (date, name, p) in fundPayments)
+                [_fullDay(date), name, rs(p.amount), p.note],
+            ],
+            right: {2},
+          ),
+        ],
+        pw.SizedBox(height: 18),
+        _section('Goals funded from the fund'),
+        fundedGoals.isEmpty
+            ? _emptyNote('No goals funded from the fund yet.')
+            : _table(
+                ['Goal', 'From fund', 'Saved in total', 'Target', 'Progress'],
+                [
+                  for (final g in fundedGoals)
+                    [g.name, rs(g.fundSaved), rs(g.saved), rs(g.target),
+                      '${(g.progress * 100).round()}%'],
+                  ['Total', rs(toGoals), '', '', ''],
+                ],
+                right: {1, 2, 3, 4},
+              ),
+        pw.SizedBox(height: 18),
+        _section('Spent from the fund'),
+        spends.isEmpty
+            ? _emptyNote('Nothing spent from the fund yet.')
+            : _table(
+                ['Date', 'Spent on', 'Amount', 'Note'],
+                [
+                  for (final u in spends)
+                    [_fullDay(u.date), u.title, rs(u.amount), u.note],
+                  ['', 'Total', rs(spent), ''],
+                ],
+                right: {2},
+              ),
+        pw.SizedBox(height: 18),
+        _section('Money lent from the fund'),
+        lends.isEmpty
+            ? _emptyNote('No money lent from the fund.')
+            : _table(
+                ['Date', 'Given to', 'Amount', 'Paid back', 'Still owed',
+                  'Note'],
+                [
+                  for (final u in lends)
+                    [_fullDay(u.date), u.title, rs(u.amount), rs(u.returned),
+                      rs(u.stillOut), u.note],
+                  ['', 'Total', rs(lentTotal), rs(lentBack), rs(lentOut), ''],
+                ],
+                right: {2, 3, 4},
+              ),
+      ],
+    ),
+  );
+
+  return doc.save();
 }

@@ -6,12 +6,14 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../models/debt.dart';
+import '../models/fund_use.dart';
 import '../models/goal.dart';
 import '../models/payout.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../utils/insurance_import.dart';
+import '../utils/pdf_report.dart';
 import '../widgets/common.dart';
 import 'debts_screen.dart' show iconForDebt;
 
@@ -27,6 +29,12 @@ class InsuranceFundScreen extends StatelessWidget {
       appBar: AppBar(
         title: const Text('Insurance fund'),
         actions: [
+          if (m.payouts.isNotEmpty)
+            IconButton(
+              tooltip: 'Download PDF report',
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              onPressed: () => _downloadReport(context, m),
+            ),
           IconButton(
             tooltip: 'Import Insurance Fund backup',
             icon: const Icon(Icons.file_download_outlined),
@@ -70,6 +78,20 @@ class InsuranceFundScreen extends StatelessWidget {
   }
 }
 
+Future<void> _downloadReport(BuildContext context, AppModel m) async {
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    await shareInsuranceFundReport(
+        payouts: m.payouts,
+        debts: m.debts,
+        goals: m.goals,
+        uses: m.fundUses);
+  } catch (e) {
+    messenger.showSnackBar(
+        SnackBar(content: Text("Couldn't create the PDF: $e")));
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Header
 
@@ -79,7 +101,6 @@ class _FundHero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = context.scheme;
     final on = context.gloss.onHero;
     final soft = on.withValues(alpha: 0.9);
     final pct = m.fundTotal > 0 ? m.fundReceived / m.fundTotal : 0.0;
@@ -244,6 +265,8 @@ class _WhereMoneyGoes extends StatelessWidget {
     final segs = <(String, double, Color)>[
       ('Debts paid', m.fundToDebts, scheme.primary),
       ('Goals funded', m.fundToGoals, context.semantic.positive),
+      ('Spent', m.fundSpent, scheme.tertiary),
+      ('Lent to people', m.fundLentOut, context.semantic.warning),
       ('Not yet allocated', m.fundUnallocated, scheme.outlineVariant),
     ];
     final positive = segs.where((s) => s.$2 > 0).toList();
@@ -291,7 +314,12 @@ class _WhereMoneyGoes extends StatelessWidget {
                   decoration: BoxDecoration(color: c, shape: BoxShape.circle)),
               const SizedBox(width: 10),
               Expanded(child: Text(label)),
-              Text(inr(v), style: const TextStyle(fontWeight: FontWeight.w700)),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(inr(v),
+                    textAlign: TextAlign.right,
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+              ),
             ]),
           ),
       ]),
@@ -576,19 +604,26 @@ class _AllocationsCard extends StatelessWidget {
     final debts = m.debts.where((d) => d.paidFromFund > 0).toList()
       ..sort((a, b) => b.paidFromFund.compareTo(a.paidFromFund));
     final goals = m.goals.where((g) => g.fundSaved > 0).toList();
-    final rows = debts.isEmpty && goals.isEmpty
+    final spends = m.fundUses.where((u) => !u.isLend).toList();
+    final lends = m.fundUses.where((u) => u.isLend).toList();
+    final rows = debts.isEmpty &&
+            goals.isEmpty &&
+            spends.isEmpty &&
+            lends.isEmpty
         ? <Widget>[
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Text(
-                  'Nothing allocated yet. Pay off a loan or fund a goal from '
-                  'this money.',
+                  'Nothing used yet. Pay off a loan, fund a goal, or record '
+                  'something you bought or money you lent.',
                   style: TextStyle(color: scheme.onSurfaceVariant)),
             ),
           ]
         : <Widget>[
             for (final d in debts) _DebtAllocRow(d: d),
             for (final g in goals) _GoalAllocRow(m: m, g: g),
+            for (final u in spends) _FundUseRow(m: m, u: u),
+            for (final u in lends) _FundUseRow(m: m, u: u),
           ];
     return SectionCard(
       title: 'Paid from the fund',
@@ -600,7 +635,7 @@ class _AllocationsCard extends StatelessWidget {
           FilledButton.tonalIcon(
             onPressed: () => showAllocateSheet(context, m),
             icon: const Icon(Icons.call_split, size: 18),
-            label: const Text('Allocate from the fund'),
+            label: const Text('Use money from the fund'),
           ),
         ],
       ),
@@ -673,6 +708,304 @@ class _GoalAllocRow extends StatelessWidget {
   }
 }
 
+class _FundUseRow extends StatelessWidget {
+  final AppModel m;
+  final FundUse u;
+  const _FundUseRow({required this.m, required this.u});
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.scheme;
+    final sem = context.semantic;
+    final fg = u.isLend ? sem.warning : scheme.onTertiaryContainer;
+    final bg = u.isLend ? sem.warningContainer : scheme.tertiaryContainer;
+    final when = u.date.isEmpty ? '' : _longDay(u.date);
+    final subtitle = u.isLend
+        ? (u.isFullyReturned
+            ? 'Paid back in full ✓'
+            : u.returned > 0
+                ? 'Paid back ${inr(u.returned)} of ${inr(u.amount)}'
+                : 'Lent $when · not paid back yet')
+        : [when, if (u.note.isNotEmpty) u.note].where((x) => x.isNotEmpty).join(' · ');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      onTap: () => showFundUseEditor(context, m, u),
+      leading: CircleAvatar(
+        backgroundColor: bg,
+        child: Icon(
+            u.isLend ? Icons.handshake_outlined : Icons.shopping_bag_outlined,
+            color: fg,
+            size: 20),
+      ),
+      title: Text(u.isLend ? 'Lent to ${u.title}' : u.title,
+          maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: Text(subtitle,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: context.texts.bodySmall
+              ?.copyWith(color: scheme.onSurfaceVariant)),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        Text(inr(u.isLend ? u.stillOut : u.amount),
+            style: TextStyle(
+                fontWeight: FontWeight.w800,
+                decoration:
+                    u.isFullyReturned ? TextDecoration.lineThrough : null)),
+        PopupMenuButton<String>(
+          onSelected: (v) async {
+            if (v == 'edit') {
+              await showFundUseEditor(context, m, u);
+            } else if (v == 'return') {
+              await _recordReturn(context, m, u);
+            } else if (v == 'delete') {
+              final ok = await _confirm(
+                  context,
+                  'Delete this entry?',
+                  '${inr(u.amount)} will go back into available cash.',
+                  'Delete');
+              if (ok) m.deleteFundUse(u.id);
+            }
+          },
+          itemBuilder: (_) => [
+            const PopupMenuItem(value: 'edit', child: Text('Edit')),
+            if (u.isLend && !u.isFullyReturned)
+              const PopupMenuItem(
+                  value: 'return', child: Text('Record money paid back')),
+            const PopupMenuItem(value: 'delete', child: Text('Delete')),
+          ],
+        ),
+      ]),
+    );
+  }
+}
+
+/// Edit a purchase or money lent from the fund.
+Future<void> showFundUseEditor(BuildContext context, AppModel m, FundUse u) {
+  return showModalBottomSheet(
+    context: context,
+    isScrollControlled: true,
+    builder: (ctx) => Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
+      child: _FundUseEditor(m: m, u: u),
+    ),
+  );
+}
+
+class _FundUseEditor extends StatefulWidget {
+  final AppModel m;
+  final FundUse u;
+  const _FundUseEditor({required this.m, required this.u});
+  @override
+  State<_FundUseEditor> createState() => _FundUseEditorState();
+}
+
+class _FundUseEditorState extends State<_FundUseEditor> {
+  late final _title = TextEditingController(text: widget.u.title);
+  late final _amount =
+      TextEditingController(text: widget.u.amount.round().toString());
+  late final _returned =
+      TextEditingController(text: widget.u.returned.round().toString());
+  late final _note = TextEditingController(text: widget.u.note);
+  late DateTime _date =
+      DateTime.tryParse(widget.u.date) ?? DateTime.now();
+  late FundUseKind _kind = widget.u.kind;
+  String? _titleError, _amountError, _returnedError;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _amount.dispose();
+    _returned.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  double _num(TextEditingController c) =>
+      double.tryParse(c.text.trim().replaceAll(',', '')) ?? 0;
+
+  Future<void> _save() async {
+    final title = _title.text.trim();
+    final amount = _num(_amount);
+    final lend = _kind == FundUseKind.lend;
+    final returned = lend ? _num(_returned) : 0.0;
+    setState(() {
+      _titleError = title.isEmpty
+          ? (lend ? 'Type who you gave it to' : 'Type what you bought')
+          : RegExp(r'^[\d,.\s₹]+$').hasMatch(title)
+              ? 'Type a name here. Put the money in the amount box below'
+              : null;
+      _amountError = amount <= 0 ? 'Enter the amount' : null;
+      _returnedError = returned < 0
+          ? 'Can\'t be negative'
+          : returned > amount
+              ? 'Can\'t be more than the amount given'
+              : null;
+    });
+    if (_titleError != null || _amountError != null || _returnedError != null) {
+      return;
+    }
+    await widget.m.saveFundUse(FundUse(
+      id: widget.u.id,
+      kind: _kind,
+      title: title,
+      amount: amount,
+      date: ymd(_date),
+      note: _note.text.trim(),
+      returned: returned,
+    ));
+    if (mounted) Navigator.pop(context);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lend = _kind == FundUseKind.lend;
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(lend ? 'Edit money lent' : 'Edit purchase',
+                style: context.texts.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 16),
+            SegmentedButton<FundUseKind>(
+              segments: const [
+                ButtonSegment(
+                    value: FundUseKind.spend,
+                    label: Text('Spent'),
+                    icon: Icon(Icons.shopping_bag_outlined)),
+                ButtonSegment(
+                    value: FundUseKind.lend,
+                    label: Text('Lent'),
+                    icon: Icon(Icons.handshake_outlined)),
+              ],
+              selected: {_kind},
+              onSelectionChanged: (v) => setState(() => _kind = v.first),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+                key: const Key('editTitle'),
+                controller: _title,
+                textCapitalization: TextCapitalization.words,
+                onChanged: (_) {
+                  if (_titleError != null) setState(() => _titleError = null);
+                },
+                decoration: InputDecoration(
+                    errorText: _titleError,
+                    errorMaxLines: 2,
+                    labelText: lend
+                        ? 'Who did you give it to?'
+                        : 'What did you buy or pay for?',
+                    floatingLabelBehavior: FloatingLabelBehavior.always,
+                    prefixIcon: Icon(lend
+                        ? Icons.person_outline
+                        : Icons.shopping_bag_outlined))),
+            const SizedBox(height: 12),
+            TextField(
+                key: const Key('editAmount'),
+                controller: _amount,
+                keyboardType: TextInputType.number,
+                onChanged: (_) {
+                  if (_amountError != null) setState(() => _amountError = null);
+                },
+                decoration: InputDecoration(
+                    errorText: _amountError,
+                    labelText: lend ? 'Amount given' : 'Amount spent',
+                    prefixText: '₹ ',
+                    floatingLabelBehavior: FloatingLabelBehavior.always)),
+            if (lend) ...[
+              const SizedBox(height: 12),
+              TextField(
+                  key: const Key('editReturned'),
+                  controller: _returned,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) {
+                    if (_returnedError != null) {
+                      setState(() => _returnedError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                      errorText: _returnedError,
+                      labelText: 'Paid back so far',
+                      prefixText: '₹ ',
+                      floatingLabelBehavior: FloatingLabelBehavior.always)),
+            ],
+            const SizedBox(height: 12),
+            InkWell(
+              onTap: () async {
+                final d = await showDatePicker(
+                    context: context,
+                    initialDate: _date,
+                    firstDate: DateTime(2000),
+                    lastDate: DateTime(2100));
+                if (d != null) setState(() => _date = d);
+              },
+              child: InputDecorator(
+                decoration: InputDecoration(
+                    labelText: lend ? 'Given on' : 'Bought on',
+                    prefixIcon: const Icon(Icons.event)),
+                child: Text(_longDay(ymd(_date))),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+                controller: _note,
+                decoration: const InputDecoration(labelText: 'Note')),
+            const SizedBox(height: 20),
+            FilledButton.icon(
+              onPressed: _save,
+              icon: const Icon(Icons.check),
+              label: const Text('Save changes'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _longDay(String iso) {
+  try {
+    final d = DateTime.parse(iso);
+    const mo = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug',
+      'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${d.day} ${mo[d.month - 1]} ${d.year}';
+  } catch (_) {
+    return iso;
+  }
+}
+
+Future<void> _recordReturn(BuildContext context, AppModel m, FundUse u) async {
+  final ctrl = TextEditingController(text: u.stillOut.round().toString());
+  final amount = await showDialog<double>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text('Money paid back by ${u.title}'),
+      content: TextField(
+        controller: ctrl,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        decoration: InputDecoration(
+            labelText: 'Amount paid back',
+            prefixText: '₹ ',
+            helperText: 'Still owed: ${inr(u.stillOut)}'),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+        FilledButton(
+            onPressed: () => Navigator.pop(
+                c, double.tryParse(ctrl.text.trim().replaceAll(',', ''))),
+            child: const Text('Save')),
+      ],
+    ),
+  );
+  // ctrl is left to GC: disposing it here would break the dialog's exit
+  // animation, which still renders the field.
+  if (amount != null && amount > 0) await m.recordFundReturn(u.id, amount);
+}
+
 Future<void> showAllocateSheet(BuildContext context, AppModel m) {
   return showModalBottomSheet(
     context: context,
@@ -684,6 +1017,18 @@ Future<void> showAllocateSheet(BuildContext context, AppModel m) {
   );
 }
 
+/// What the money is being used for in the allocate sheet.
+enum _Use {
+  loan('Pay a loan', Icons.account_balance_outlined),
+  goal('Fund a goal', Icons.savings_outlined),
+  spend('Spent on something', Icons.shopping_bag_outlined),
+  lend('Lent to someone', Icons.handshake_outlined);
+
+  const _Use(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
 class _AllocateSheet extends StatefulWidget {
   const _AllocateSheet();
   @override
@@ -693,7 +1038,15 @@ class _AllocateSheet extends StatefulWidget {
 class _AllocateSheetState extends State<_AllocateSheet> {
   final _amount = TextEditingController();
   final _note = TextEditingController();
-  bool _toDebt = true;
+  final _goalName = TextEditingController();
+  final _goalTarget = TextEditingController();
+  final _title = TextEditingController();
+  static const _newGoal = '__new_goal__';
+  String? _nameError;
+  String? _amountError;
+  String? _targetError;
+  String? _titleError;
+  _Use _use = _Use.loan;
   String? _targetId;
   DateTime _date = DateTime.now();
 
@@ -701,39 +1054,103 @@ class _AllocateSheetState extends State<_AllocateSheet> {
   void dispose() {
     _amount.dispose();
     _note.dispose();
+    _goalName.dispose();
+    _goalTarget.dispose();
+    _title.dispose();
     super.dispose();
   }
 
+  static final _onlyNumber = RegExp(r'^[\d,.\s₹]+$');
+
   Future<void> _save(AppModel m) async {
     final a = double.tryParse(_amount.text.trim().replaceAll(',', '')) ?? 0;
-    if (_targetId == null || a <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Pick where the money goes and enter an amount.')));
+    final name = _goalName.text.trim();
+    final title = _title.text.trim();
+    final creating = _use == _Use.goal && _targetId == _newGoal;
+    final picks = _use == _Use.loan || _use == _Use.goal;
+    final free = _use == _Use.spend || _use == _Use.lend;
+    setState(() {
+      _targetError = picks && _targetId == null
+          ? (_use == _Use.loan ? 'Pick a loan' : 'Pick a goal')
+          : null;
+      _nameError = !creating
+          ? null
+          : name.isEmpty
+              ? 'Type a name, like Home or Education'
+              : _onlyNumber.hasMatch(name)
+                  ? 'This is the name. Put the money in the amount box below'
+                  : null;
+      _titleError = !free
+          ? null
+          : title.isEmpty
+              ? (_use == _Use.spend
+                  ? 'Type what you bought, like Bike'
+                  : 'Type who you gave it to')
+              : _onlyNumber.hasMatch(title)
+                  ? 'Type a name here. Put the money in the amount box below'
+                  : null;
+      _amountError = a <= 0 ? 'Enter the amount' : null;
+    });
+    if (_targetError != null ||
+        _nameError != null ||
+        _titleError != null ||
+        _amountError != null) {
       return;
     }
-    if (_toDebt) {
-      await m.allocateToDebt(_targetId!, a, ymd(_date), note: _note.text.trim());
-    } else {
-      await m.allocateToGoal(_targetId!, a);
+    switch (_use) {
+      case _Use.loan:
+        await m.allocateToDebt(_targetId!, a, ymd(_date),
+            note: _note.text.trim());
+      case _Use.goal:
+        if (creating) {
+          final target =
+              double.tryParse(_goalTarget.text.trim().replaceAll(',', '')) ?? 0;
+          await m.createGoalFromFund(name, target > 0 ? target : a, a);
+        } else {
+          await m.allocateToGoal(_targetId!, a);
+        }
+      case _Use.spend:
+      case _Use.lend:
+        await m.saveFundUse(FundUse(
+          id: '',
+          kind: _use == _Use.lend ? FundUseKind.lend : FundUseKind.spend,
+          title: title,
+          amount: a,
+          date: ymd(_date),
+          note: _note.text.trim(),
+        ));
     }
     if (mounted) Navigator.pop(context);
   }
+
+  Widget _heading(BuildContext context, String text) => Padding(
+        padding: const EdgeInsets.only(top: 16, bottom: 8),
+        child: Text(text,
+            style: context.texts.labelSmall?.copyWith(
+                color: context.scheme.onSurfaceVariant,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.5)),
+      );
 
   @override
   Widget build(BuildContext context) {
     final m = context.watch<AppModel>();
     final scheme = context.scheme;
     final openDebts = m.debts.where((d) => !d.isFullyPaid).toList();
-    final goals = m.goals;
     final options = <(String, String, double)>[
-      if (_toDebt)
-        for (final d in openDebts) (d.id, d.name, d.outstanding)
-      else
-        for (final g in goals) (g.id, g.name, g.remaining),
+      if (_use == _Use.loan)
+        for (final d in openDebts) (d.id, d.name, d.outstanding),
+      if (_use == _Use.goal)
+        for (final g in m.goals) (g.id, g.name, g.remaining),
     ];
-    if (_targetId != null && !options.any((o) => o.$1 == _targetId)) {
+    final creatingGoal = _use == _Use.goal && _targetId == _newGoal;
+    if (_targetId != null &&
+        !creatingGoal &&
+        !options.any((o) => o.$1 == _targetId)) {
       _targetId = null;
     }
+    final noLoans = _use == _Use.loan && options.isEmpty;
+    final hasDate = _use != _Use.goal;
 
     return SafeArea(
       child: SingleChildScrollView(
@@ -742,68 +1159,149 @@ class _AllocateSheetState extends State<_AllocateSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text('Allocate from the fund',
+            Text('Use money from the fund',
                 style: context.texts.titleLarge
                     ?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
             Text('Available cash: ${inr(m.fundAvailable)}',
                 style: TextStyle(color: scheme.onSurfaceVariant)),
-            const SizedBox(height: 16),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(
-                    value: true,
-                    label: Text('Pay a loan'),
-                    icon: Icon(Icons.account_balance_outlined)),
-                ButtonSegment(
-                    value: false,
-                    label: Text('Fund a goal'),
-                    icon: Icon(Icons.savings_outlined)),
+            _heading(context, 'WHAT IS IT FOR?'),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final u in _Use.values)
+                  ChoiceChip(
+                    avatar: Icon(u.icon, size: 18),
+                    label: Text(u.label),
+                    showCheckmark: false,
+                    selected: _use == u,
+                    onSelected: (_) => setState(() {
+                      _use = u;
+                      _targetId = null;
+                      _targetError =
+                          _nameError = _titleError = _amountError = null;
+                    }),
+                  ),
               ],
-              selected: {_toDebt},
-              onSelectionChanged: (v) => setState(() {
-                _toDebt = v.first;
-                _targetId = null;
-              }),
             ),
-            const SizedBox(height: 12),
-            if (options.isEmpty)
-              Text(
-                  _toDebt
-                      ? 'No open loans. Add one in Debt tracker first.'
-                      : 'No goals yet. Add one in the Goals tab first.',
+            const SizedBox(height: 16),
+            if (noLoans)
+              Text('No open loans. Add one in Debt tracker first.',
                   style: TextStyle(color: scheme.onSurfaceVariant))
-            else
+            else if (_use == _Use.loan || _use == _Use.goal)
               DropdownButtonFormField<String>(
+                key: ValueKey(_use),
                 initialValue: _targetId,
                 isExpanded: true,
                 decoration: InputDecoration(
-                    labelText: _toDebt ? 'Loan' : 'Goal',
-                    prefixIcon: Icon(_toDebt
-                        ? Icons.account_balance_outlined
-                        : Icons.savings_outlined)),
+                    errorText: _targetError,
+                    labelText: _use == _Use.loan ? 'Loan' : 'Goal',
+                    prefixIcon: Icon(_use.icon)),
                 items: [
                   for (final (id, name, left) in options)
                     DropdownMenuItem(
                         value: id,
                         child: Text('$name · ${inr(left)} left',
                             overflow: TextOverflow.ellipsis)),
+                  if (_use == _Use.goal)
+                    const DropdownMenuItem(
+                        value: _newGoal,
+                        child: Row(children: [
+                          Icon(Icons.add, size: 18),
+                          SizedBox(width: 8),
+                          Text('New goal…'),
+                        ])),
                 ],
                 onChanged: (v) => setState(() {
                   _targetId = v;
+                  _targetError = null;
+                  if (v == _newGoal) return;
                   final left = options.firstWhere((o) => o.$1 == v).$3;
                   final avail = math.max(0.0, m.fundAvailable);
                   final suggest = avail > 0 ? math.min(left, avail) : left;
                   if (suggest > 0) _amount.text = suggest.round().toString();
                 }),
-              ),
-            const SizedBox(height: 12),
-            TextField(
-                controller: _amount,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Amount', prefixText: '₹ ', hintText: '0')),
-            if (_toDebt) ...[
+              )
+            else
+              TextField(
+                  key: ValueKey('title-${_use.name}'),
+                  controller: _title,
+                  keyboardType: TextInputType.text,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) {
+                    if (_titleError != null) setState(() => _titleError = null);
+                  },
+                  decoration: InputDecoration(
+                      errorText: _titleError,
+                      errorMaxLines: 2,
+                      labelText: _use == _Use.spend
+                          ? 'What did you buy or pay for?'
+                          : 'Who did you give it to?',
+                      hintText: _use == _Use.spend
+                          ? 'e.g. Bike, Phone, House repair'
+                          : 'e.g. Ravi (cousin)',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      prefixIcon: Icon(_use == _Use.spend
+                          ? Icons.shopping_bag_outlined
+                          : Icons.person_outline))),
+            if (creatingGoal) ...[
+              _heading(context, 'NEW GOAL'),
+              TextField(
+                  key: const Key('newGoalName'),
+                  controller: _goalName,
+                  autofocus: true,
+                  keyboardType: TextInputType.text,
+                  textCapitalization: TextCapitalization.words,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) {
+                    if (_nameError != null) setState(() => _nameError = null);
+                  },
+                  decoration: InputDecoration(
+                      errorText: _nameError,
+                      errorMaxLines: 2,
+                      labelText: 'What is this goal for?',
+                      hintText: 'e.g. Home, Education, Travel',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      prefixIcon: const Icon(Icons.flag_outlined))),
+              const SizedBox(height: 12),
+              TextField(
+                  key: const Key('newGoalTarget'),
+                  controller: _goalTarget,
+                  keyboardType: TextInputType.number,
+                  textInputAction: TextInputAction.next,
+                  decoration: const InputDecoration(
+                      labelText: 'Goal target (total you want to save)',
+                      prefixText: '₹ ',
+                      hintText: 'Optional',
+                      floatingLabelBehavior: FloatingLabelBehavior.always,
+                      prefixIcon: Icon(Icons.track_changes_outlined))),
+              _heading(context, 'FROM THE FUND'),
+            ] else
+              const SizedBox(height: 12),
+            if (!noLoans)
+              TextField(
+                  key: const Key('allocAmount'),
+                  controller: _amount,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) {
+                    if (_amountError != null) {
+                      setState(() => _amountError = null);
+                    }
+                  },
+                  decoration: InputDecoration(
+                      errorText: _amountError,
+                      labelText: switch (_use) {
+                        _Use.goal when creatingGoal => 'Amount to put in now',
+                        _Use.spend => 'Amount spent',
+                        _Use.lend => 'Amount given',
+                        _ => 'Amount',
+                      },
+                      prefixText: '₹ ',
+                      hintText: '0',
+                      floatingLabelBehavior: FloatingLabelBehavior.always)),
+            if (hasDate && !noLoans) ...[
               const SizedBox(height: 12),
               InkWell(
                 onTap: () async {
@@ -815,22 +1313,32 @@ class _AllocateSheetState extends State<_AllocateSheet> {
                   if (d != null) setState(() => _date = d);
                 },
                 child: InputDecorator(
-                  decoration: const InputDecoration(
-                      labelText: 'Paid on', prefixIcon: Icon(Icons.event)),
+                  decoration: InputDecoration(
+                      labelText: switch (_use) {
+                        _Use.spend => 'Bought on',
+                        _Use.lend => 'Given on',
+                        _ => 'Paid on',
+                      },
+                      prefixIcon: const Icon(Icons.event)),
                   child: Text(fmtDay(ymd(_date))),
                 ),
               ),
               const SizedBox(height: 12),
               TextField(
                   controller: _note,
-                  decoration: const InputDecoration(
-                      labelText: 'Note', hintText: 'From insurance fund')),
+                  decoration: InputDecoration(
+                      labelText: 'Note',
+                      hintText: switch (_use) {
+                        _Use.spend => 'Optional, e.g. Honda Shine, paid cash',
+                        _Use.lend => 'Optional, e.g. to return by March',
+                        _ => 'From insurance fund',
+                      })),
             ],
             const SizedBox(height: 20),
             FilledButton.icon(
-              onPressed: options.isEmpty ? null : () => _save(m),
+              onPressed: noLoans ? null : () => _save(m),
               icon: const Icon(Icons.check),
-              label: const Text('Allocate'),
+              label: const Text('Save'),
             ),
           ],
         ),

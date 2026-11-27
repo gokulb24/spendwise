@@ -74,8 +74,11 @@ class _HomeShellState extends State<HomeShell> {
         // shows on the Dashboard instead of repeating above every tab.
         title: _index == 0
             ? Text('SpendWise',
-                style: context.texts.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.2))
+                style: TextStyle(
+                    fontFamily: 'GrandHotel',
+                    fontWeight: FontWeight.w400,
+                    fontSize: 34,
+                    color: scheme.onSurface))
             : null,
         actions: [
           Padding(

@@ -4,13 +4,15 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
     <uses-permission android:name="android.permission.VIBRATE"/>
     <uses-permission android:name="android.permission.INTERNET"/>
-    <!-- Exact-time reminders (USE_EXACT_ALARM is auto-granted for reminder apps) -->
+    <!-- Exact-time reminders. The user grants this in Settings; without it,
+         reminders fall back to inexact scheduling. (USE_EXACT_ALARM is not
+         used: Play only allows it for alarm-clock and calendar apps.) -->
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM"/>
-    <uses-permission android:name="android.permission.USE_EXACT_ALARM"/>
     <!-- App lock (fingerprint / device credential) -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
     <application
         android:label="SpendWise"
+        android:enableOnBackInvokedCallback="true"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

@@ -37,7 +37,6 @@ class InvestmentsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = context.watch<AppModel>();
-    final scheme = context.scheme;
     final sem = context.semantic;
     final gain = m.totalReturns >= 0;
     return Scaffold(

@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
+import 'package:family_expense_tracker/models/fund_use.dart';
 import 'package:family_expense_tracker/models/payout.dart';
 import 'package:family_expense_tracker/screens/debts_screen.dart';
 import 'package:family_expense_tracker/screens/insurance_fund_screen.dart';
 import 'package:family_expense_tracker/theme/app_theme.dart';
 import 'package:family_expense_tracker/state/app_model.dart';
 import 'package:family_expense_tracker/utils/insurance_import.dart';
+import 'package:family_expense_tracker/utils/pdf_report.dart';
 
 Future<void> _settle() async {
   for (var i = 0; i < 20; i++) {
@@ -186,6 +188,82 @@ void main() {
     m.dispose();
   });
 
+  test('a new goal can be created and funded from the fund', () async {
+    final (m, _) = await _family();
+    await m.savePayout(Payout(
+        id: '', name: 'LIC', amount: 500000, status: PayoutStatus.received));
+    await m.createGoalFromFund('Education', 200000, 75000);
+    await _settle();
+    final g = m.goals.singleWhere((x) => x.name == 'Education');
+    expect(g.target, 200000);
+    expect(g.saved, 75000);
+    expect(g.fundSaved, 75000);
+    expect(m.fundAvailable, 425000);
+    m.dispose();
+  });
+
+  test('insurance fund PDF report builds with payouts, loans and goals',
+      () async {
+    final (m, _) = await _family();
+    await m.savePayout(Payout(
+        id: '', name: 'LIC', amount: 500000, status: PayoutStatus.received,
+        date: '2026-06-24'));
+    await m.savePayout(Payout(
+        id: '', name: 'SBI PAI', amount: 1100000, status: PayoutStatus.progress));
+    await _settle();
+    await m.allocateToDebt(m.debts.single.id, 100000, '2026-11-26');
+    await m.createGoalFromFund('Car', 800000, 50000);
+    await _settle();
+    final bytes = await buildInsuranceFundReport(
+        payouts: m.payouts, debts: m.debts, goals: m.goals);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+    expect(bytes.length, greaterThan(2000));
+
+    // Also fine with nothing allocated.
+    final empty = await buildInsuranceFundReport(
+        payouts: m.payouts, debts: const [], goals: const []);
+    expect(String.fromCharCodes(empty.take(5)), '%PDF-');
+    m.dispose();
+  });
+
+  test('spending and lending come out of the fund; paybacks go back in',
+      () async {
+    final (m, _) = await _family();
+    await m.savePayout(Payout(
+        id: '', name: 'LIC', amount: 500000, status: PayoutStatus.received));
+    await m.saveFundUse(FundUse(
+        id: '', kind: FundUseKind.spend, title: 'Bike', amount: 95000,
+        date: '2026-11-20', note: 'Honda Shine'));
+    await m.saveFundUse(FundUse(
+        id: '', kind: FundUseKind.lend, title: 'Ravi', amount: 40000,
+        date: '2026-11-22'));
+    await _settle();
+    expect(m.fundSpent, 95000);
+    expect(m.fundLentOut, 40000);
+    expect(m.fundAvailable, 500000 - 95000 - 40000);
+
+    final lend = m.fundUses.singleWhere((u) => u.isLend);
+    await m.recordFundReturn(lend.id, 15000);
+    await _settle();
+    expect(m.fundLentOut, 25000);
+    expect(m.fundAvailable, 500000 - 95000 - 25000);
+
+    await m.recordFundReturn(lend.id, 999999); // clamps to what is owed
+    await _settle();
+    expect(m.fundUses.singleWhere((u) => u.isLend).isFullyReturned, isTrue);
+    expect(m.fundLentOut, 0);
+
+    final bytes = await buildInsuranceFundReport(
+        payouts: m.payouts, debts: m.debts, goals: m.goals, uses: m.fundUses);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+
+    await m.deleteFundUse(m.fundUses.singleWhere((u) => !u.isLend).id);
+    await _settle();
+    expect(m.fundSpent, 0);
+    expect(m.fundAvailable, 500000);
+    m.dispose();
+  });
+
   test('tagging an existing repayment moves it into the fund', () async {
     final (m, _) = await _family();
     await m.savePayout(Payout(
@@ -273,7 +351,7 @@ void main() {
       expect(tester.takeException(), isNull);
 
       // Allocate sheet opens (its own "Available cash:" line proves it).
-      final btn = find.widgetWithText(FilledButton, 'Allocate from the fund');
+      final btn = find.widgetWithText(FilledButton, 'Use money from the fund');
       await tester.scrollUntilVisible(btn, 200);
       await tester.ensureVisible(btn);
       await tester.pumpAndSettle();
@@ -281,6 +359,82 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Available cash:'), findsOneWidget);
       expect(find.text('Pay a loan'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Fund a goal -> New goal… shows a clearly labelled name box.
+      await tester.tap(find.text('Fund a goal'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byType(DropdownButtonFormField<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New goal…').last);
+      await tester.pumpAndSettle();
+      expect(find.text('What is this goal for?'), findsOneWidget);
+      expect(find.text('Amount to put in now'), findsOneWidget);
+
+      // A number typed as the name is caught, not saved as a goal.
+      await tester.enterText(find.byKey(const Key('newGoalName')), '120000');
+      final allocate = find.widgetWithText(FilledButton, 'Save');
+      await tester.ensureVisible(allocate);
+      await tester.tap(allocate);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('This is the name'), findsOneWidget);
+
+      await tester.enterText(find.byKey(const Key('newGoalName')), 'Education');
+      await tester.enterText(find.byKey(const Key('allocAmount')), '50000');
+      await tester.ensureVisible(allocate);
+      await tester.tap(allocate);
+      await tester.runAsync(_settle);
+      await tester.pumpAndSettle();
+      final g = m.goals.singleWhere((x) => x.name == 'Education');
+      expect(g.fundSaved, 50000);
+      expect(g.target, 50000);
+      expect(tester.takeException(), isNull);
+
+      // Spent on something: "I bought a bike".
+      await tester.ensureVisible(btn);
+      await tester.pumpAndSettle();
+      await tester.tap(btn, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Spent on something'));
+      await tester.pumpAndSettle();
+      expect(find.text('What did you buy or pay for?'), findsOneWidget);
+      await tester.tap(allocate);
+      await tester.pumpAndSettle();
+      expect(find.text('Type what you bought, like Bike'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('title-spend')), 'Bike');
+      await tester.enterText(find.byKey(const Key('allocAmount')), '95000');
+      await tester.ensureVisible(allocate);
+      await tester.tap(allocate);
+      await tester.runAsync(_settle);
+      await tester.pumpAndSettle();
+      expect(m.fundSpent, 95000);
+      await tester.scrollUntilVisible(find.text('Bike'), 200);
+      expect(find.text('Bike'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Tap the entry -> edit it into money lent to Ravi, half paid back.
+      await tester.tap(find.text('Bike'));
+      await tester.pumpAndSettle();
+      expect(find.text('Edit purchase'), findsOneWidget);
+      await tester.tap(find.text('Lent'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('editTitle')), 'Ravi');
+      await tester.enterText(find.byKey(const Key('editAmount')), '40000');
+      await tester.enterText(find.byKey(const Key('editReturned')), '50000');
+      final saveEdit = find.widgetWithText(FilledButton, 'Save changes');
+      await tester.ensureVisible(saveEdit);
+      await tester.tap(saveEdit);
+      await tester.pumpAndSettle();
+      expect(find.text("Can't be more than the amount given"), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('editReturned')), '20000');
+      await tester.ensureVisible(saveEdit);
+      await tester.tap(saveEdit);
+      await tester.runAsync(_settle);
+      await tester.pumpAndSettle();
+      expect(m.fundSpent, 0);
+      expect(m.fundLentOut, 20000);
+      expect(m.fundUses.single.title, 'Ravi');
+      expect(find.text('Lent to Ravi'), findsOneWidget);
       expect(tester.takeException(), isNull);
       m.dispose();
     });
