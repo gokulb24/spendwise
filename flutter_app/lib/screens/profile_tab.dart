@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
-import 'reminders_screen.dart';
 import 'settings_screen.dart';
 
 class ProfileTab extends StatefulWidget {
@@ -99,7 +98,7 @@ class _ProfileTabState extends State<ProfileTab> {
     }
   }
 
-  /// A tappable navigation row used for Money tools / Settings / Reminders.
+  /// A tappable navigation row used for Settings.
   Widget _navCard(
     BuildContext context, {
     required IconData icon,
@@ -317,19 +316,6 @@ class _ProfileTabState extends State<ProfileTab> {
           subtitle: 'Appearance, app lock, notifications',
           onTap: () => Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
-        ),
-        const SizedBox(height: 10),
-        // reminders (kept separate, below settings)
-        _navCard(
-          context,
-          icon: Icons.notifications_active_outlined,
-          title: 'Reminders',
-          subtitle: m.pendingReminders.isEmpty
-              ? 'Get notified — "buy this today" etc.'
-              : '${m.pendingReminders.length} pending${m.overdueReminders.isNotEmpty ? ' · ${m.overdueReminders.length} overdue' : ''}',
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ChangeNotifierProvider.value(
-                  value: m, child: const RemindersScreen()))),
         ),
         const SizedBox(height: 14),
         FilledButton.tonalIcon(

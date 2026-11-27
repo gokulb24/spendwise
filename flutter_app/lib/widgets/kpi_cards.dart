@@ -14,17 +14,10 @@ class KpiCards extends StatelessWidget {
     final s = m.summary;
     final sem = context.semantic;
     return LayoutBuilder(builder: (context, c) {
-      final cols = c.maxWidth >= 640 ? 4 : 2;
+      const cols = 2;
       final cards = [
-        _KpiTile(
-            label: 'Total Budget',
-            value: inr(s.totalBudget),
-            icon: Icons.account_balance_wallet_outlined),
-        _KpiTile(
-            label: 'Total Spent',
-            value: inr(s.totalSpent),
-            icon: Icons.payments_outlined,
-            barPct: s.usedPct.toDouble()),
+        // Budget and spent totals live in the Budgets card below; these two
+        // are the numbers that aren't shown anywhere else.
         _KpiTile(
             label: 'Remaining',
             value: inr(s.remaining),
@@ -56,24 +49,16 @@ class _KpiTile extends StatelessWidget {
   final String value;
   final IconData icon;
   final Color? valueColor;
-  final double? barPct;
   const _KpiTile({
     required this.label,
     required this.value,
     required this.icon,
     this.valueColor,
-    this.barPct,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    final sem = context.semantic;
-    final barColor = (barPct ?? 0) >= 100
-        ? sem.negative
-        : (barPct ?? 0) >= 80
-            ? sem.warning
-            : scheme.primary;
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
@@ -110,18 +95,7 @@ class _KpiTile extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                     color: valueColor ?? scheme.onSurface)),
           ),
-          if (barPct != null)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: (barPct! / 100).clamp(0, 1),
-                minHeight: 6,
-                backgroundColor: scheme.surfaceContainerHighest,
-                color: barColor,
-              ),
-            )
-          else
-            const SizedBox(height: 6),
+          const SizedBox(height: 6),
         ],
       ),
     );

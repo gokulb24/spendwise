@@ -11,7 +11,6 @@ import 'expenses_tab.dart';
 import 'goals_tab.dart';
 import 'money_hub_tab.dart';
 import 'profile_tab.dart';
-import 'reports_tab.dart';
 
 /// Root of the signed-in experience: a top bar (SpendWise + profile avatar),
 /// Material 3 NavigationBar tabs and the Add-expense FAB.
@@ -109,7 +108,6 @@ class _HomeShellState extends State<HomeShell> {
             DashboardTab(onSeeAllExpenses: () => _goToTab(1)),
             const ExpensesTab(),
             const GoalsTab(),
-            const ReportsTab(),
             const MoneyHubTab(),
           ],
         ),
@@ -143,10 +141,6 @@ class _HomeShellState extends State<HomeShell> {
               icon: Icon(Icons.savings_outlined),
               selectedIcon: Icon(Icons.savings),
               label: 'Goals'),
-          NavigationDestination(
-              icon: Icon(Icons.assessment_outlined),
-              selectedIcon: Icon(Icons.assessment),
-              label: 'Reports'),
           NavigationDestination(
               icon: Icon(Icons.account_balance_wallet_outlined),
               selectedIcon: Icon(Icons.account_balance_wallet),

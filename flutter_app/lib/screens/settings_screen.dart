@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../services/app_lock.dart';
@@ -160,9 +161,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     Text('SpendWise',
                         style: context.texts.titleMedium
                             ?.copyWith(fontWeight: FontWeight.w700)),
-                    Text('Version 1.0.0',
-                        style: context.texts.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                    // Read from the installed app so it never goes stale.
+                    FutureBuilder<PackageInfo>(
+                      future: PackageInfo.fromPlatform(),
+                      builder: (context, snap) => Text(
+                          snap.hasData
+                              ? 'Version ${snap.data!.version}'
+                              : 'Version …',
+                          style: context.texts.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant)),
+                    ),
                   ],
                 ),
               ],

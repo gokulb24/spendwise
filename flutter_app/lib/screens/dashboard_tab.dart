@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
+import '../utils/pdf_report.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/dashboard_summaries.dart';
@@ -55,6 +56,8 @@ class DashboardTab extends StatelessWidget {
                   const NoSpendingCard(),
                 const SizedBox(height: 16),
                 ExpenseLog(onSeeAll: onSeeAllExpenses),
+                const SizedBox(height: 16),
+                const _MonthlyPdfCard(),
               ]),
             ),
           ],
@@ -107,6 +110,70 @@ class _Header extends StatelessWidget {
           const SizedBox(height: 16),
           const _MonthSelector(),
         ],
+      ),
+    );
+  }
+}
+
+/// Download / share the monthly PDF (summary, budgets vs actual, spending by
+/// member and the full expense log) for the month picked above.
+class _MonthlyPdfCard extends StatelessWidget {
+  const _MonthlyPdfCard();
+
+  Future<void> _download(BuildContext context) async {
+    final m = context.read<AppModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await shareMonthlyReport(
+        month: m.currentMonth,
+        members: m.members,
+        monthExpenses: m.monthExpenses,
+        budgets: m.currentBudgets,
+        summary: m.summary,
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('Could not create the PDF. $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<AppModel>();
+    final scheme = context.scheme;
+    return Card(
+      child: InkWell(
+        onTap: () => _download(context),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(14)),
+                child: Icon(Icons.picture_as_pdf_outlined,
+                    color: scheme.primary, size: 22),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Monthly report', style: context.texts.titleMedium),
+                    const SizedBox(height: 2),
+                    Text('Download a PDF for ${monthLabel(m.currentMonth)}',
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
+                ),
+              ),
+              Icon(Icons.download_outlined, color: scheme.onSurfaceVariant),
+            ],
+          ),
+        ),
       ),
     );
   }
