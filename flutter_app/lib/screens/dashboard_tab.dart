@@ -14,6 +14,7 @@ import '../widgets/member_table.dart';
 import '../widgets/month_picker.dart';
 import 'ai_assistant_screen.dart';
 import 'debts_screen.dart';
+import 'todo_screen.dart';
 
 class DashboardTab extends StatelessWidget {
   final VoidCallback? onSeeAllExpenses;
@@ -36,6 +37,8 @@ class DashboardTab extends StatelessWidget {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
               sliver: SliverList.list(children: [
+                const _TodayPlanCard(),
+                const SizedBox(height: 16),
                 const _HealthScoreCard(),
                 const SizedBox(height: 16),
                 const _AiCard(),
@@ -109,6 +112,81 @@ class _Header extends StatelessWidget {
                   ?.copyWith(color: scheme.onSurfaceVariant)),
           const SizedBox(height: 16),
           const _MonthSelector(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today's plan: the next few open to-dos for today (plus anything overdue),
+/// tickable right here. "See all" opens the full To-do list.
+class _TodayPlanCard extends StatelessWidget {
+  const _TodayPlanCard();
+
+  void _openAll(BuildContext context, AppModel m) =>
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ChangeNotifierProvider.value(
+              value: m, child: const TodoScreen())));
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<AppModel>();
+    final scheme = context.scheme;
+    final plan = m.todayPlan;
+    const shown = 3;
+    return SectionCard(
+      title: "Today's plan",
+      subtitle: plan.isEmpty
+          ? 'Nothing planned yet'
+          : '${plan.length} left${m.overdueTodos.isNotEmpty ? ' · ${m.overdueTodos.length} overdue' : ''}',
+      trailing: TextButton.icon(
+        onPressed: () => showTodoEditor(context, m, null),
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Add'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (plan.isEmpty)
+            Text('Add what you need to do today and get an alert on time.',
+                style: TextStyle(color: scheme.onSurfaceVariant))
+          else
+            for (final t in plan.take(shown))
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => showTodoEditor(context, m, t),
+                child: Row(children: [
+                  Checkbox(
+                    value: t.done,
+                    onChanged: (v) => m.setTodoDone(t.id, v ?? false),
+                  ),
+                  Expanded(
+                    child: Text(t.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                      t.isOverdue && t.date != todayIso()
+                          ? 'Overdue'
+                          : TimeOfDay(hour: t.hour, minute: t.minute)
+                              .format(context),
+                      style: context.texts.bodySmall?.copyWith(
+                          color: t.isOverdue
+                              ? context.semantic.negative
+                              : scheme.onSurfaceVariant)),
+                  const SizedBox(width: 4),
+                ]),
+              ),
+          if (m.todos.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _openAll(context, m),
+                child: Text(plan.length > shown
+                    ? 'See all (${plan.length})'
+                    : 'Open to-do list'),
+              ),
+            ),
         ],
       ),
     );

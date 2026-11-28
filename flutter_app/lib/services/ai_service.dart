@@ -258,10 +258,11 @@ String buildTrackerContext(AppModel m) {
           '${inr(i.currentValue)} (${i.returnPct >= 0 ? '+' : ''}${i.returnPct.toStringAsFixed(1)}%)');
     }
   }
-  if (m.reminders.where((r) => !r.done).isNotEmpty) {
-    b.writeln('\nPending reminders:');
-    for (final r in m.reminders.where((r) => !r.done)) {
-      b.writeln('- ${r.title} (${r.date})');
+  if (m.openTodos.isNotEmpty) {
+    b.writeln('\nMy open to-dos:');
+    for (final t in m.openTodos) {
+      b.writeln('- ${t.title} (${t.date} '
+          '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')})');
     }
   }
   return b.toString();

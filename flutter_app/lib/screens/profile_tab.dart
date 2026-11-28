@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
-import 'settings_screen.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -98,32 +97,6 @@ class _ProfileTabState extends State<ProfileTab> {
     }
   }
 
-  /// A tappable navigation row used for Settings.
-  Widget _navCard(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    final scheme = context.scheme;
-    return Card(
-      color: scheme.surfaceContainerLow,
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: scheme.secondaryContainer,
-          child: Icon(icon, color: scheme.onSecondaryContainer),
-        ),
-        title: Text(title),
-        subtitle: Text(subtitle,
-            style: context.texts.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant)),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final m = context.watch<AppModel>();
@@ -145,6 +118,13 @@ class _ProfileTabState extends State<ProfileTab> {
                 CircleAvatar(
                   radius: 26,
                   backgroundColor: scheme.primaryContainer,
+                  foregroundImage: m.user?.photoURL == null
+                      ? null
+                      : NetworkImage(m.user!.photoURL!),
+                  // Offline or a broken link: just show the initial.
+                  onForegroundImageError: m.user?.photoURL == null
+                      ? null
+                      : (_, _) {},
                   child: Text(initial,
                       style: context.texts.titleLarge?.copyWith(
                           color: scheme.onPrimaryContainer,
@@ -308,16 +288,6 @@ class _ProfileTabState extends State<ProfileTab> {
                 ),
         ),
         const SizedBox(height: 14),
-        // settings
-        _navCard(
-          context,
-          icon: Icons.settings_outlined,
-          title: 'Settings',
-          subtitle: 'Appearance, app lock, notifications',
-          onTap: () => Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
-        ),
-        const SizedBox(height: 14),
         FilledButton.tonalIcon(
           style: FilledButton.styleFrom(
             backgroundColor: context.semantic.negativeContainer,
@@ -344,13 +314,14 @@ class _ProfileTabState extends State<ProfileTab> {
       );
 }
 
-/// Full-screen Profile, pushed from the top-bar avatar.
+/// Account & family screen, opened from the top-bar avatar. App settings
+/// have their own button in the top bar.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(title: const Text('Account & family')),
       body: const ProfileTab(),
     );
   }

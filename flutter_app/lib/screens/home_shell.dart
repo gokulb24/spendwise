@@ -11,6 +11,7 @@ import 'expenses_tab.dart';
 import 'goals_tab.dart';
 import 'money_hub_tab.dart';
 import 'profile_tab.dart';
+import 'settings_screen.dart';
 
 /// Root of the signed-in experience: a top bar (SpendWise + profile avatar),
 /// Material 3 NavigationBar tabs and the Add-expense FAB.
@@ -69,6 +70,14 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
+        // Settings on the left, account & family on the right, so the
+        // SpendWise title stays centred between them.
+        leading: IconButton(
+          tooltip: 'Settings',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SettingsScreen())),
+        ),
         // Other tabs have their own large heading, so the brand title only
         // shows on the Dashboard instead of repeating above every tab.
         title: _index == 0
@@ -83,13 +92,21 @@ class _HomeShellState extends State<HomeShell> {
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Tooltip(
-              message: 'Profile',
+              message: 'Account & family',
               child: InkWell(
                 borderRadius: BorderRadius.circular(22),
                 onTap: () => _openProfile(m),
                 child: CircleAvatar(
                   radius: 18,
                   backgroundColor: scheme.primaryContainer,
+                  // Google account photo when there is one, like Google apps.
+                  foregroundImage: m.user?.photoURL == null
+                      ? null
+                      : NetworkImage(m.user!.photoURL!),
+                  // Offline or a broken link: just show the initial.
+                  onForegroundImageError: m.user?.photoURL == null
+                      ? null
+                      : (_, _) {},
                   child: Text(initial,
                       style: context.texts.titleMedium?.copyWith(
                           color: scheme.onPrimaryContainer,

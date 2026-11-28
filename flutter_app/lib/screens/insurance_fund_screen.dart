@@ -35,10 +35,23 @@ class InsuranceFundScreen extends StatelessWidget {
               icon: const Icon(Icons.picture_as_pdf_outlined),
               onPressed: () => _downloadReport(context, m),
             ),
-          IconButton(
-            tooltip: 'Import Insurance Fund backup',
-            icon: const Icon(Icons.file_download_outlined),
-            onPressed: () => importInsuranceBackupFlow(context, m),
+          // Import is rare, so it lives in the ⋮ menu instead of a second
+          // download-looking icon next to the PDF button.
+          PopupMenuButton<String>(
+            tooltip: 'More options',
+            onSelected: (v) {
+              if (v == 'import') importInsuranceBackupFlow(context, m);
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(
+                value: 'import',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.settings_backup_restore),
+                  title: Text('Import Insurance Fund backup'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -244,7 +257,7 @@ class _EmptyFund extends StatelessWidget {
         const SizedBox(height: 16),
         FilledButton.tonalIcon(
           onPressed: onImport,
-          icon: const Icon(Icons.file_download_outlined),
+          icon: const Icon(Icons.settings_backup_restore),
           label: const Text('Import from Insurance Fund app'),
         ),
       ]),

@@ -70,6 +70,10 @@ void main() {
     expect(find.text('Expenses'), findsWidgets);
     expect(find.text('Supermarket run'), findsOneWidget);
 
+    // Top bar: Settings has its own button; the avatar is account & family.
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    expect(find.byTooltip('Account & family'), findsOneWidget);
+
     // Four tabs: Reports was folded into the Dashboard.
     expect(find.byType(NavigationDestination), findsNWidgets(4));
     expect(find.text('Reports'), findsNothing);
@@ -78,23 +82,28 @@ void main() {
     // monthly PDF card at the bottom.
     await tester.tap(find.byIcon(Icons.dashboard_outlined));
     await tester.pumpAndSettle();
+    // Today's plan sits at the top of the Dashboard.
+    expect(find.text("Today's plan"), findsOneWidget);
+    final dash = find
+        .descendant(
+            of: find.byType(DashboardTab), matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(find.text('NET SAVINGS'), 300,
+        scrollable: dash);
     expect(find.text('REMAINING'), findsOneWidget);
     expect(find.text('NET SAVINGS'), findsOneWidget);
     expect(find.text('TOTAL BUDGET'), findsNothing);
     expect(find.text('TOTAL SPENT'), findsNothing);
     // The dashboard list builds lazily, so scroll it (not the hidden tabs).
     await tester.scrollUntilVisible(find.text('Monthly report'), 300,
-        scrollable: find
-            .descendant(
-                of: find.byType(DashboardTab),
-                matching: find.byType(Scrollable))
-            .first);
+        scrollable: dash);
     expect(find.text('Monthly report'), findsOneWidget);
 
-    // MoneyHub now holds Reminders.
+    // MoneyHub has the To-do list (it replaced Reminders).
     await tester.tap(find.byIcon(Icons.account_balance_wallet_outlined));
     await tester.pumpAndSettle();
-    expect(find.text('Reminders'), findsOneWidget);
+    expect(find.text('To-do'), findsOneWidget);
+    expect(find.text('Reminders'), findsNothing);
     expect(tester.takeException(), isNull);
 
     model.dispose();

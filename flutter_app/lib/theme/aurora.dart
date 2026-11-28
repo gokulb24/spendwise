@@ -27,17 +27,19 @@ class PremiumTheme {
             secondaryContainer: s.primary.withValues(alpha: 0.16),
             onSecondaryContainer: s.primary,
           )
+        // Light grey: a soft cool-grey page with white cards on top (the
+        // look of Google's own apps), grey bottom bar and input fields.
         : s.copyWith(
-            surface: const Color(0xFFF7F7F8),
-            onSurface: const Color(0xFF111113),
-            onSurfaceVariant: const Color(0xFF6B6B73),
+            surface: const Color(0xFFECEEF1),
+            onSurface: const Color(0xFF1B1C1F),
+            onSurfaceVariant: const Color(0xFF5F6368),
             surfaceContainerLowest: Colors.white,
             surfaceContainerLow: Colors.white,
-            surfaceContainer: Colors.white,
+            surfaceContainer: const Color(0xFFF4F5F7),
             surfaceContainerHigh: Colors.white,
-            surfaceContainerHighest: const Color(0xFFEFEFF1),
-            outline: const Color(0xFFA1A1AA),
-            outlineVariant: const Color(0xFFE6E6EA),
+            surfaceContainerHighest: const Color(0xFFE1E4E8),
+            outline: const Color(0xFF9AA0A6),
+            outlineVariant: const Color(0xFFDADDE2),
             secondaryContainer: s.primary.withValues(alpha: 0.10),
             onSecondaryContainer: s.primary,
           );

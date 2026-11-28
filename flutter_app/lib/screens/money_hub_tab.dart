@@ -8,7 +8,7 @@ import 'debts_screen.dart';
 import 'insurance_fund_screen.dart';
 import 'investments_screen.dart';
 import 'recurring_screen.dart';
-import 'reminders_screen.dart';
+import 'todo_screen.dart';
 
 /// MoneyHub tab: groups the money-management tools (recurring, debts and
 /// investments) so they have a clear home in the bottom navigation.
@@ -53,7 +53,7 @@ class MoneyHubTab extends StatelessWidget {
                 ?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
         Text(
-            'Your bills, reminders, loans, insurance fund and investments in one place',
+            'Your bills, to-dos, loans, insurance fund and investments in one place',
             style: context.texts.bodyMedium
                 ?.copyWith(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 16),
@@ -65,12 +65,14 @@ class MoneyHubTab extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         tile(
-          icon: Icons.notifications_active_outlined,
-          title: 'Reminders',
-          subtitle: m.pendingReminders.isEmpty
-              ? 'Get notified — "pay rent today" etc.'
-              : '${m.pendingReminders.length} pending${m.overdueReminders.isNotEmpty ? ' · ${m.overdueReminders.length} overdue' : ''}',
-          screen: const RemindersScreen(),
+          icon: Icons.checklist_rounded,
+          title: 'To-do',
+          subtitle: m.openTodos.isEmpty
+              ? 'Plan your day, with alerts at the right time'
+              : '${m.todayPlan.length} today'
+                  '${m.overdueTodos.isNotEmpty ? ' · ${m.overdueTodos.length} overdue' : ''}'
+                  ' · ${m.openTodos.length} open',
+          screen: const TodoScreen(),
         ),
         const SizedBox(height: 10),
         tile(

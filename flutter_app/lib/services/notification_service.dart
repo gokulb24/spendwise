@@ -2,10 +2,11 @@ import 'package:app_settings/app_settings.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../models/reminder.dart';
+import '../models/todo.dart';
 
 /// Schedules on-device reminder notifications. All calls are guarded so they
 /// safely no-op on unsupported platforms / in tests (no plugin channel).
@@ -61,7 +62,12 @@ class NotificationService {
     }
   }
 
-  /// Ask for notification + exact-alarm permission (Android 13+/12+).
+  /// Ask for notification permission (Android 13+). This is the normal
+  /// system pop-up; Android itself stops showing it after the user declines.
+  ///
+  /// Exact-alarm access is NOT requested here: on Android 12+ that means
+  /// opening a system settings page, so it is only offered once, when the
+  /// user saves a reminder (see [shouldOfferExactAlarms]).
   static Future<bool> requestPermission() async {
     if (!_supported) return false;
     await init();
@@ -69,12 +75,41 @@ class NotificationService {
       final android = _plugin.resolvePlatformSpecificImplementation<
           AndroidFlutterLocalNotificationsPlugin>();
       final granted = await android?.requestNotificationsPermission();
-      // Needed for exact reminders on Android 12+.
-      await android?.requestExactAlarmsPermission();
       return granted ?? true;
     } catch (_) {
       return false;
     }
+  }
+
+  static const _exactAskedKey = 'exactAlarmAsked';
+
+  /// True the first time a reminder is saved while exact alarms aren't
+  /// allowed. Asking only once keeps the app from sending people to a
+  /// settings page over and over; reminders still fire (a little less
+  /// precisely) without it.
+  static Future<bool> shouldOfferExactAlarms() async {
+    if (!_supported) return false;
+    await init();
+    try {
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      if (await android?.canScheduleExactNotifications() ?? true) return false;
+      final prefs = await SharedPreferences.getInstance();
+      return !(prefs.getBool(_exactAskedKey) ?? false);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Remember the offer was made, and open the system page if [open].
+  static Future<void> answerExactAlarmOffer({required bool open}) async {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(_exactAskedKey, true);
+      if (!open) return;
+      final android = _plugin.resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin>();
+      await android?.requestExactAlarmsPermission();
+    } catch (_) {}
   }
 
   static int _idFor(String docId) => docId.hashCode & 0x7fffffff;
@@ -114,7 +149,7 @@ class NotificationService {
     return false;
   }
 
-  static Future<void> schedule(Reminder r) async {
+  static Future<void> schedule(Todo r) async {
     if (!_supported) {
       _log('schedule skipped: not supported');
       return;
@@ -132,8 +167,8 @@ class NotificationService {
     await _scheduleAt(
       id: _idFor(r.id),
       when: r.dateTime,
-      title: r.title.isEmpty ? 'Reminder' : r.title,
-      body: r.note.isNotEmpty ? r.note : 'Tap to open SpendWise',
+      title: r.title.isEmpty ? 'To-do' : r.title,
+      body: r.note.isNotEmpty ? r.note : 'Time to do this. Tap to open your plan.',
     );
   }
 
@@ -165,8 +200,8 @@ class NotificationService {
     } catch (_) {}
   }
 
-  /// Cancel everything and re-schedule the current set of pending reminders.
-  static Future<void> rescheduleAll(List<Reminder> reminders) async {
+  /// Cancel everything and re-schedule this user's open to-dos.
+  static Future<void> rescheduleAll(List<Todo> reminders) async {
     if (!_supported) return;
     _log('rescheduleAll called with ${reminders.length} reminder(s)');
     await init();

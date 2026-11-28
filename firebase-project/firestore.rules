@@ -94,8 +94,22 @@ service cloud.firestore {
       // NB: `{sub}/` is required. In rules v2 a bare `{document=**}` also
       // matches ZERO segments, i.e. the family doc itself, which would let any
       // member bypass every rule above (delete the family, change the owner…).
+      // To-dos are private: only the member who owns one can see or change it.
+      // (The app queries `where owner == me`, which these rules require.)
+      match /todos/{todoId} {
+        allow read, update, delete: if signedIn()
+          && resource.data.owner == request.auth.uid
+          && request.auth.uid in get(familyPath(fid)).data.members;
+        allow create: if signedIn()
+          && request.resource.data.owner == request.auth.uid
+          && request.auth.uid in get(familyPath(fid)).data.members;
+      }
+
       match /{sub}/{document=**} {
+        // `todos` has its own owner-only rule above; rules are OR-ed, so it
+        // must be left out here or every member could read every to-do.
         allow read, write: if signedIn()
+          && sub != 'todos'
           && request.auth.uid in get(familyPath(fid)).data.members;
       }
     }

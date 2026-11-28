@@ -346,6 +346,14 @@ void main() {
       expect(find.text('AVAILABLE CASH'), findsOneWidget);
       expect(find.text(inrForTest(1196725 - 700000)), findsOneWidget);
       expect(find.text('Where the money goes'), findsOneWidget);
+      // Top bar: PDF button, and import tucked into the ⋮ menu.
+      expect(find.byTooltip('Download PDF report'), findsOneWidget);
+      expect(find.byIcon(Icons.file_download_outlined), findsNothing);
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Import Insurance Fund backup'), findsOneWidget);
+      await tester.tapAt(const Offset(5, 300)); // close the menu
+      await tester.pumpAndSettle();
       await tester.scrollUntilVisible(find.text('Paid from the fund'), 300);
       expect(find.text('Interest-free debt'), findsOneWidget);
       expect(tester.takeException(), isNull);

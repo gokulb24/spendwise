@@ -14,7 +14,7 @@ import '../models/goal.dart';
 import '../models/investment.dart';
 import '../models/payout.dart';
 import '../models/recurring.dart';
-import '../models/reminder.dart';
+import '../models/todo.dart';
 import '../services/notification_service.dart';
 import '../utils/format.dart';
 import '../utils/insurance_import.dart';
@@ -42,7 +42,7 @@ class AppModel extends ChangeNotifier {
   List<Recurring> recurring = [];
   List<Debt> debts = [];
   List<Investment> investments = [];
-  List<Reminder> reminders = [];
+  List<Todo> todos = []; // the signed-in user's own to-dos
   List<Payout> payouts = [];
   List<FundUse> fundUses = [];
   bool fromCache = false; // true when showing offline-cached data
@@ -393,13 +393,20 @@ class AppModel extends ChangeNotifier {
       notifyListeners();
     }));
 
-    _subs.add(fref.collection('reminders').snapshots().listen((snap) {
-      reminders = snap.docs.map((d) => Reminder.fromMap(d.id, d.data())).toList()
+    // To-dos are private: load only this user's own (the rules enforce it).
+    final uid = user?.uid ?? '';
+    _subs.add(fref
+        .collection('todos')
+        .where('owner', isEqualTo: uid)
+        .snapshots()
+        .listen((snap) {
+      todos = snap.docs.map((d) => Todo.fromMap(d.id, d.data())).toList()
         ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
       notifyListeners();
-      // Keep on-device notifications in sync with the shared reminder list.
-      NotificationService.rescheduleAll(reminders.where((r) => !r.done).toList());
+      // Keep this phone's notifications in sync with *my* open to-dos only.
+      NotificationService.rescheduleAll(todos.where((t) => !t.done).toList());
     }));
+    _adoptOldReminders(fref, uid);
 
     notifyListeners();
   }
@@ -734,26 +741,72 @@ class AppModel extends ChangeNotifier {
   Future<void> deleteInvestment(String id) =>
       _familyDoc.collection('investments').doc(id).delete();
 
-  // ---- reminders ----------------------------------------------------------
-  List<Reminder> get pendingReminders =>
-      reminders.where((r) => !r.done).toList();
-  List<Reminder> get overdueReminders =>
-      reminders.where((r) => r.isOverdue).toList();
-  Reminder? get nextReminder {
-    final upcoming = reminders.where((r) => r.isPending).toList();
-    return upcoming.isEmpty ? null : upcoming.first;
+  // ---- to-do (day plan) ---------------------------------------------------
+  // Private per person. Each open to-do fires a notification at its time.
+
+  List<Todo> get openTodos => todos.where((t) => !t.done).toList();
+  List<Todo> get overdueTodos => todos.where((t) => t.isOverdue).toList();
+
+  /// Today's plan: anything overdue plus everything still open for today,
+  /// in time order.
+  List<Todo> get todayPlan {
+    final today = todayIso();
+    return todos
+        .where((t) => !t.done && (t.date == today || t.isOverdue))
+        .toList()
+      ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
   }
 
-  Future<void> saveReminder(Reminder r) {
-    final col = _familyDoc.collection('reminders');
-    return r.id.isEmpty ? col.add(r.toMap()) : col.doc(r.id).set(r.toMap());
+  Future<void> saveTodo(Todo t) {
+    final col = _familyDoc.collection('todos');
+    final data = Todo(
+      id: t.id,
+      owner: user?.uid ?? t.owner,
+      title: t.title,
+      note: t.note,
+      date: t.date,
+      hour: t.hour,
+      minute: t.minute,
+      done: t.done,
+    ).toMap();
+    return t.id.isEmpty ? col.add(data) : col.doc(t.id).set(data);
   }
 
-  Future<void> setReminderDone(String id, bool done) =>
-      _familyDoc.collection('reminders').doc(id).update({'done': done});
+  Future<void> setTodoDone(String id, bool done) =>
+      _familyDoc.collection('todos').doc(id).update({'done': done});
 
-  Future<void> deleteReminder(String id) =>
-      _familyDoc.collection('reminders').doc(id).delete();
+  Future<void> deleteTodo(String id) =>
+      _familyDoc.collection('todos').doc(id).delete();
+
+  /// Reminders (before To-do) were shared by the whole family. The family
+  /// owner adopts any that are left as their own to-dos, once, so nothing is
+  /// lost and other members stop being notified about them.
+  Future<void> _adoptOldReminders(
+      DocumentReference<Map<String, dynamic>> fref, String uid) async {
+    if (uid.isEmpty) return;
+    try {
+      // Read the owner straight from the family doc: the in-memory family
+      // may not have loaded yet when this runs.
+      final fam = await fref.get();
+      if (fam.data()?['ownerUid'] != uid) return;
+      final old = await fref.collection('reminders').get();
+      for (final d in old.docs) {
+        final r = d.data();
+        await fref.collection('todos').doc(d.id).set({
+          'owner': uid,
+          'title': r['title'] ?? '',
+          'note': r['note'] ?? '',
+          'date': r['date'] ?? todayIso(),
+          'hour': r['hour'] ?? 9,
+          'minute': r['minute'] ?? 0,
+          'done': r['done'] ?? false,
+        });
+        await d.reference.delete();
+      }
+    } catch (_) {
+      // Offline or not allowed: try again next time the app opens.
+    }
+  }
 
   /// Materialise any recurring occurrences whose date has arrived, up to today.
   /// Generated expenses use a deterministic id (`rec_{recurringId}_{date}`) so
@@ -913,7 +966,7 @@ class AppModel extends ChangeNotifier {
     recurring = [];
     debts = [];
     investments = [];
-    reminders = [];
+    todos = [];
     payouts = [];
     fundUses = [];
     _recurringRan = false;

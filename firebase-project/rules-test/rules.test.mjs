@@ -127,6 +127,34 @@ await t('create family without code fails', () => assertFails(setDoc(doc(db('new
 await t('create family owned by someone else fails', () => assertFails(setDoc(doc(db('new'), 'families/N'),
   { name: 'N', ownerUid: 'owner', inviteCode: 'NNNN2345', members: { new: {} } })));
 
+// ---------- to-dos are private to their owner ----------
+const todo = (owner) => ({ owner, title: 'Pay rent', note: '', date: '2026-12-01',
+  hour: 10, minute: 0, done: false });
+await t('member can add own to-do', () => assertSucceeds(
+  setDoc(doc(db('mem'), 'families/F/todos/t1'), todo('mem'))));
+await t('cannot add a to-do for someone else', () => assertFails(
+  setDoc(doc(db('mem'), 'families/F/todos/t1'), todo('owner'))));
+await t('owner of a to-do can read and tick it', async () => {
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'families/F/todos/t1'), todo('mem')));
+  await assertSucceeds(getDoc(doc(db('mem'), 'families/F/todos/t1')));
+  await assertSucceeds(updateDoc(doc(db('mem'), 'families/F/todos/t1'), { done: true }));
+});
+await t('other family member cannot read my to-do', async () => {
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'families/F/todos/t1'), todo('mem')));
+  await assertFails(getDoc(doc(db('owner'), 'families/F/todos/t1')));
+});
+await t('other family member cannot change or delete my to-do', async () => {
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'families/F/todos/t1'), todo('mem')));
+  await assertFails(updateDoc(doc(db('owner'), 'families/F/todos/t1'), { done: true }));
+  await assertFails(deleteDoc(doc(db('owner'), 'families/F/todos/t1')));
+});
+await t('cannot list every to-do in the family', () => assertFails(
+  getDocs(collection(db('owner'), 'families/F/todos'))));
+await t('non-member cannot add a to-do', () => assertFails(
+  setDoc(doc(db('stranger'), 'families/F/todos/t2'), todo('stranger'))));
+await t('other family data still shared with members', () => assertSucceeds(
+  getDoc(doc(db('mem'), 'families/F/expenses/e1'))));
+
 await env.cleanup();
 for (const [s, n] of results) console.log(`${s}  ${n}`);
 const failed = results.filter((r) => r[0] === 'FAIL').length;
