@@ -911,8 +911,10 @@ class AppModel extends ChangeNotifier {
       });
 
   /// Latest expenses by when they were added (for the activity feed).
+  /// Only expenses dated in the month picked on the Dashboard: an old
+  /// expense added or edited today must not show up in this month's view.
   List<Expense> recentActivity(int limit) {
-    final list = [...expenses]..sort((a, b) {
+    final list = [...monthExpenses]..sort((a, b) {
         final x = (b.at ?? 0).compareTo(a.at ?? 0);
         return x != 0 ? x : b.date.compareTo(a.date);
       });
