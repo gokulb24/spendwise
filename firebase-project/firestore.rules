@@ -109,16 +109,32 @@ service cloud.firestore {
           && request.auth.uid in get(familyPath(fid)).data.members;
       }
 
+      // Dates to remember (birthdays, anniversaries) are private too. The
+      // family owner may claim old ones saved before they had an owner.
+      match /dates/{dateId} {
+        allow read, update, delete: if signedIn()
+          && resource.data.get('owner', '') == request.auth.uid
+          && request.auth.uid in get(familyPath(fid)).data.members;
+        allow update: if signedIn()
+          && resource.data.get('owner', '') == ''
+          && get(familyPath(fid)).data.ownerUid == request.auth.uid
+          && request.resource.data.owner == request.auth.uid;
+        allow create: if signedIn()
+          && request.resource.data.owner == request.auth.uid
+          && request.auth.uid in get(familyPath(fid)).data.members;
+      }
+
       match /{sub}/{document=**} {
-        // `todos` has its own owner-only rule above; rules are OR-ed, so it
-        // must be left out here or every member could read every to-do.
+        // `todos` and `dates` have their own owner-only rules above; rules
+        // are OR-ed, so they must be left out here or every member could
+        // read them.
         allow read: if signedIn()
-          && sub != 'todos'
+          && !(sub in ['todos', 'dates'])
           && request.auth.uid in get(familyPath(fid)).data.members;
         // View-only members can't change family data, except the shared
         // shopping list.
         allow write: if signedIn()
-          && sub != 'todos'
+          && !(sub in ['todos', 'dates'])
           && request.auth.uid in get(familyPath(fid)).data.members
           && (sub == 'shopping'
               || !(request.auth.uid in get(familyPath(fid)).data.get('viewers', [])));

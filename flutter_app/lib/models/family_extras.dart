@@ -149,9 +149,12 @@ class Policy {
 
 const List<String> kDateTypes = ['Birthday', 'Anniversary', 'Other'];
 
-/// A yearly family date (birthday, anniversary). `families/{id}/dates`.
+/// A yearly date to remember (birthday, anniversary). Private to the person
+/// who added it: `families/{id}/dates` with an `owner` uid; the app loads and
+/// reminds only the signed-in user's own, and the rules allow only the owner.
 class FamilyDate {
   final String id;
+  final String owner; // uid of the person this date belongs to
   final String name; // "Amma's birthday" or just "Amma"
   final String type; // one of kDateTypes
   final int month; // 1-12
@@ -160,6 +163,7 @@ class FamilyDate {
 
   FamilyDate({
     required this.id,
+    this.owner = '',
     required this.name,
     this.type = 'Birthday',
     required this.month,
@@ -169,6 +173,7 @@ class FamilyDate {
 
   factory FamilyDate.fromMap(String id, Map<String, dynamic> m) => FamilyDate(
         id: id,
+        owner: (m['owner'] ?? '') as String,
         name: (m['name'] ?? '') as String,
         type: (m['type'] ?? 'Birthday') as String,
         month: ((m['month'] ?? 1) as num).toInt(),
@@ -177,6 +182,7 @@ class FamilyDate {
       );
 
   Map<String, dynamic> toMap() => {
+        'owner': owner,
         'name': name,
         'type': type,
         'month': month,
