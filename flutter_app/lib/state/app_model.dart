@@ -427,6 +427,30 @@ class AppModel extends ChangeNotifier {
   Future<void> deleteExpense(String id) =>
       _familyDoc.collection('expenses').doc(id).delete();
 
+  /// Delete an expense and return an "undo" that puts it back exactly as it
+  /// was (same id, who added it, when), for the Undo button after a swipe.
+  Future<Future<void> Function()> deleteExpenseWithUndo(String id) async {
+    final ref = _familyDoc.collection('expenses').doc(id);
+    Map<String, dynamic>? saved;
+    try {
+      final data = (await ref.get()).data();
+      // Copy: some backends hand back a live map that the delete clears.
+      if (data != null) saved = Map<String, dynamic>.of(data);
+    } catch (_) {}
+    // Fall back to what the app already holds if the read failed.
+    saved ??= () {
+      for (final e in expenses) {
+        if (e.id == id) return {...e.toMap(), if (e.by != null) 'by': e.by};
+      }
+      return null;
+    }();
+    await ref.delete();
+    final restore = saved;
+    return () async {
+      if (restore != null) await ref.set(restore);
+    };
+  }
+
   /// Possible duplicate: same amount, category and date already exists.
   Expense? findPossibleDuplicate(Expense e) {
     for (final x in expenses) {
