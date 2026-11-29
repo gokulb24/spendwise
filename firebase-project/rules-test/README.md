@@ -1,8 +1,8 @@
 # Firestore rules tests
 
-Runs `../firestore.rules` in the local Firestore emulator against 43 cases
+Runs `../firestore.rules` in the local Firestore emulator against 53 cases
 (join by code, takeover attempts, member/owner permissions, invite hijacking,
-private to-dos).
+private to-dos, view-only members).
 Needs Node.js and Java 21+.
 
 ```bash

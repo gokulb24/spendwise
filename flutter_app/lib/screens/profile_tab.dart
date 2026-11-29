@@ -245,16 +245,41 @@ class _ProfileTabState extends State<ProfileTab> {
                         contentPadding: EdgeInsets.zero,
                         leading: const Icon(Icons.person_outline),
                         title: Text(e.value),
-                        subtitle: e.key == m.family?.ownerUid
-                            ? const Text('Owner')
-                            : (e.key == m.user?.uid ? const Text('You') : null),
+                        subtitle: Text([
+                          if (e.key == m.family?.ownerUid) 'Owner',
+                          if (e.key == m.user?.uid) 'You',
+                          if (m.family?.viewers.contains(e.key) ?? false)
+                            'View only'
+                          else if (e.key != m.family?.ownerUid)
+                            'Can edit',
+                        ].join(' · ')),
+                        // Owner: choose view-only / can edit, or remove.
                         trailing: m.isOwner && e.key != m.user?.uid
-                            ? IconButton(
-                                tooltip: 'Remove access',
-                                icon: Icon(Icons.person_remove_outlined,
-                                    color: scheme.error),
-                                onPressed: () =>
-                                    _removeAccess(m, e.key, e.value),
+                            ? PopupMenuButton<String>(
+                                tooltip: 'Access options',
+                                onSelected: (v) {
+                                  if (v == 'view') m.setViewer(e.key, true);
+                                  if (v == 'edit') m.setViewer(e.key, false);
+                                  if (v == 'remove') {
+                                    _removeAccess(m, e.key, e.value);
+                                  }
+                                },
+                                itemBuilder: (_) => [
+                                  if (m.family?.viewers.contains(e.key) ??
+                                      false)
+                                    const PopupMenuItem(
+                                        value: 'edit',
+                                        child: Text('Allow editing'))
+                                  else
+                                    const PopupMenuItem(
+                                        value: 'view',
+                                        child: Text('Make view-only')),
+                                  PopupMenuItem(
+                                      value: 'remove',
+                                      child: Text('Remove access',
+                                          style:
+                                              TextStyle(color: scheme.error))),
+                                ],
                               )
                             : null,
                       ),

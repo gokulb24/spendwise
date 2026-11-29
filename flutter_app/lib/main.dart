@@ -11,6 +11,7 @@ import 'screens/auth_screen.dart';
 import 'screens/family_screen.dart';
 import 'screens/home_shell.dart';
 import 'services/app_lock.dart';
+import 'services/notification_service.dart';
 import 'state/app_model.dart';
 import 'theme/app_theme.dart';
 import 'theme/theme_controller.dart';
@@ -27,6 +28,7 @@ Future<void> main() async {
   await themeController.load();
   final appLock = AppLock();
   await appLock.load();
+  await AlertPrefs.load(); // which alert types this phone wants
   var firebaseReady = false;
   try {
     await Firebase.initializeApp(

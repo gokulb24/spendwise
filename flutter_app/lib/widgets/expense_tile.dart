@@ -51,25 +51,38 @@ class ExpenseListItem extends StatelessWidget {
 
   /// Show the day in the row (off when the list already has day headings).
   final bool showDate;
+
+  /// Activity-feed style: "Amma added · 2h ago" instead of date/member/pay.
+  final bool activity;
   const ExpenseListItem({
     super.key,
     required this.e,
     this.dense = false,
     this.showDate = true,
+    this.activity = false,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
     final m = context.read<AppModel>();
-    final details = [
-      if (showDate) fmtDay(e.date),
-      e.mem,
-      e.pay,
-    ].where((x) => x.isNotEmpty).join(' · ');
+    final adder = m.nameOfUid(e.by);
+    final details = activity
+        ? [
+            '${adder.isNotEmpty ? adder : e.mem} added',
+            if (e.at != null) timeAgo(e.at!) else fmtDay(e.date),
+          ].join(' · ')
+        : [
+            if (showDate) fmtDay(e.date),
+            e.mem,
+            e.pay,
+          ].where((x) => x.isNotEmpty).join(' · ');
     return Dismissible(
       key: ValueKey(e.id),
-      direction: DismissDirection.endToStart,
+      // View-only members can't delete or edit.
+      direction: m.canEdit
+          ? DismissDirection.endToStart
+          : DismissDirection.none,
       background: Container(
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 20),
@@ -83,8 +96,8 @@ class ExpenseListItem extends StatelessWidget {
       onDismissed: (_) => deleteExpenseWithUndoSnack(context, m, e),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
-        onTap: () => showEditExpense(context, m, e),
-        onLongPress: () => showExpenseActions(context, m, e),
+        onTap: m.canEdit ? () => showEditExpense(context, m, e) : null,
+        onLongPress: m.canEdit ? () => showExpenseActions(context, m, e) : null,
         child: Padding(
           padding: EdgeInsets.symmetric(vertical: dense ? 8 : 10),
           child: Row(
@@ -179,6 +192,8 @@ Future<void> duplicateExpense(BuildContext context, AppModel m, Expense e) =>
         pay: e.pay,
         tags: e.tags,
         note: e.note,
+        event: e.event,
+        split: e.split,
       ),
     );
 
@@ -200,7 +215,14 @@ Future<void> showExpenseActions(BuildContext context, AppModel m, Expense e) {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w700),
               ),
-              subtitle: Text('${fmtDay(e.date)} · ${inr(e.amt)}'),
+              subtitle: Text(
+                [
+                  fmtDay(e.date),
+                  inr(e.amt),
+                  if (m.nameOfUid(e.by).isNotEmpty)
+                    'added by ${m.nameOfUid(e.by)}',
+                ].join(' · '),
+              ),
             ),
             const Divider(height: 1),
             ListTile(
@@ -266,7 +288,11 @@ class ExpenseEditorSheet extends StatefulWidget {
 class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
   late final _desc = TextEditingController(text: widget.expense?.desc ?? '');
   late final _amt = TextEditingController(
-    text: widget.expense != null ? widget.expense!.amt.round().toString() : '',
+    // A prefilled expense with no amount (e.g. from the shopping list) starts
+    // with an empty field rather than "0".
+    text: (widget.expense?.amt ?? 0) > 0
+        ? widget.expense!.amt.round().toString()
+        : '',
   );
   late DateTime _date =
       DateTime.tryParse(widget.expense?.date ?? '') ?? DateTime.now();
@@ -277,6 +303,9 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
     text: (widget.expense?.tags ?? const []).join(', '),
   );
   late final _note = TextEditingController(text: widget.expense?.note ?? '');
+  late String _event = widget.expense?.event ?? '';
+  late bool _splitOn = (widget.expense?.split.length ?? 0) > 1;
+  late final Set<String> _split = {...?widget.expense?.split};
 
   /// Editing an existing expense (has an id). A prefilled expense with no id
   /// is a "Duplicate": it opens as a new expense.
@@ -325,6 +354,11 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
       pay: _pay,
       tags: tags,
       note: _note.text.trim(),
+      event: _event,
+      // The payer always shares the cost; fewer than two people = not split.
+      split: _splitOn && {mem, ..._split}.length > 1
+          ? {mem, ..._split}.toList()
+          : const [],
     );
     // Warn about a likely duplicate before adding a brand-new expense.
     if (!_isEdit) {
@@ -357,6 +391,66 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
       await m.updateExpense(widget.expense!.id, exp);
     }
     if (mounted) Navigator.pop(context);
+  }
+
+  /// Optional event (wedding, trip) and "split with family" for Settle up.
+  List<Widget> _eventAndSplit(BuildContext context, AppModel model) {
+    final open = model.events.where((e) => !e.closed || e.id == _event).toList();
+    final people = {...model.members, _mem}.where((s) => s.isNotEmpty).toList();
+    return [
+      if (open.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: open.any((e) => e.id == _event) ? _event : '',
+          isExpanded: true,
+          decoration: const InputDecoration(
+            labelText: 'Event (optional)',
+            prefixIcon: Icon(Icons.celebration_outlined),
+          ),
+          items: [
+            const DropdownMenuItem(value: '', child: Text('None')),
+            for (final e in open)
+              DropdownMenuItem(
+                value: e.id,
+                child: Text(e.name, overflow: TextOverflow.ellipsis),
+              ),
+          ],
+          onChanged: (v) => setState(() => _event = v ?? ''),
+        ),
+      ],
+      if (people.length > 1) ...[
+        const SizedBox(height: 4),
+        SwitchListTile(
+          key: const Key('splitSwitch'),
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Split with family'),
+          subtitle: Text(_splitOn
+              ? '$_mem paid · shared equally, see Settle up'
+              : 'Share this cost between members'),
+          value: _splitOn,
+          onChanged: (v) => setState(() {
+            _splitOn = v;
+            if (v && _split.isEmpty) _split.addAll(people);
+          }),
+        ),
+        if (_splitOn)
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final p in people)
+                FilterChip(
+                  label: Text(p),
+                  // The payer always shares the cost.
+                  selected: p == _mem || _split.contains(p),
+                  onSelected: p == _mem
+                      ? null
+                      : (on) => setState(() => on ? _split.add(p) : _split.remove(p)),
+                ),
+            ],
+          ),
+      ],
+    ];
   }
 
   @override
@@ -470,6 +564,17 @@ class _ExpenseEditorSheetState extends State<ExpenseEditorSheet> {
                 prefixIcon: Icon(Icons.sticky_note_2_outlined),
               ),
             ),
+            ..._eventAndSplit(context, model),
+            if (isEdit && model.nameOfUid(widget.expense!.by).isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                'Added by ${model.nameOfUid(widget.expense!.by)}'
+                '${widget.expense!.at != null ? ' · ${timeAgo(widget.expense!.at!)}' : ''}',
+                style: context.texts.bodySmall?.copyWith(
+                  color: context.scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: _save,

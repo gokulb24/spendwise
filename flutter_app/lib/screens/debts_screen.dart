@@ -36,12 +36,14 @@ class DebtsScreen extends StatelessWidget {
     final debts = m.debts;
     return Scaffold(
       appBar: AppBar(title: const Text('Debt tracker')),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'debtFab',
-        onPressed: () => showDebtEditor(context, m, null),
-        icon: const Icon(Icons.add),
-        label: const Text('Add loan'),
-      ),
+      floatingActionButton: !context.watch<AppModel>().canEdit
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'debtFab',
+              onPressed: () => showDebtEditor(context, m, null),
+              icon: const Icon(Icons.add),
+              label: const Text('Add loan'),
+            ),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
         children: [
@@ -66,19 +68,29 @@ class DebtsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('TOTAL OUTSTANDING',
-                    style: context.texts.labelSmall?.copyWith(
-                        color: context.gloss.onHero.withValues(alpha: 0.9),
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.5)),
+                Text(
+                  'TOTAL OUTSTANDING',
+                  style: context.texts.labelSmall?.copyWith(
+                    color: context.gloss.onHero.withValues(alpha: 0.9),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.5,
+                  ),
+                ),
                 const SizedBox(height: 6),
-                Text(inr(m.totalOutstanding),
-                    style: context.texts.headlineMedium?.copyWith(
-                        color: context.gloss.onHero, fontWeight: FontWeight.w800)),
+                Text(
+                  inr(m.totalOutstanding),
+                  style: context.texts.headlineMedium?.copyWith(
+                    color: context.gloss.onHero,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
                 const SizedBox(height: 2),
-                Text('${debts.where((d) => !d.isFullyPaid).length} active loan(s)',
-                    style: context.texts.bodySmall?.copyWith(
-                        color: context.gloss.onHero.withValues(alpha: 0.9))),
+                Text(
+                  '${debts.where((d) => !d.isFullyPaid).length} active loan(s)',
+                  style: context.texts.bodySmall?.copyWith(
+                    color: context.gloss.onHero.withValues(alpha: 0.9),
+                  ),
+                ),
               ],
             ),
           ),
@@ -104,16 +116,21 @@ class DebtsScreen extends StatelessWidget {
         children: [
           Icon(Icons.account_balance_outlined, size: 44, color: scheme.primary),
           const SizedBox(height: 12),
-          Text('No loans tracked',
-              style: context.texts.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            'No loans tracked',
+            style: context.texts.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 6),
           Text(
-              'Add a home, gold, personal or car loan to track the balance, '
-              'EMIs, and record each repayment.',
-              textAlign: TextAlign.center,
-              style: context.texts.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant)),
+            'Add a home, gold, personal or car loan to track the balance, '
+            'EMIs, and record each repayment.',
+            textAlign: TextAlign.center,
+            style: context.texts.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
@@ -145,25 +162,34 @@ class _DebtCard extends StatelessWidget {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12)),
-                child: Icon(iconForDebt(debt.type),
-                    color: scheme.onSecondaryContainer, size: 20),
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  iconForDebt(debt.type),
+                  color: scheme.onSecondaryContainer,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(debt.name,
-                        style: context.texts.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
                     Text(
-                        '${debt.type}'
-                        '${debt.rate > 0 ? ' · ${debt.rate.toStringAsFixed(1)}%' : ''}'
-                        '${debt.emi > 0 ? ' · EMI ${inr(debt.emi)}' : ''}',
-                        style: context.texts.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                      debt.name,
+                      style: context.texts.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      '${debt.type}'
+                      '${debt.rate > 0 ? ' · ${debt.rate.toStringAsFixed(1)}%' : ''}'
+                      '${debt.emi > 0 ? ' · EMI ${inr(debt.emi)}' : ''}',
+                      style: context.texts.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -188,10 +214,11 @@ class _DebtCard extends StatelessWidget {
                   const PopupMenuItem(value: 'edit', child: Text('Edit')),
                   if (!debt.closed)
                     const PopupMenuItem(
-                        value: 'close', child: Text('Mark as paid off'))
+                      value: 'close',
+                      child: Text('Mark as paid off'),
+                    )
                   else
-                    const PopupMenuItem(
-                        value: 'reopen', child: Text('Reopen')),
+                    const PopupMenuItem(value: 'reopen', child: Text('Reopen')),
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               ),
@@ -212,29 +239,38 @@ class _DebtCard extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                  done
-                      ? 'Paid off 🎉'
-                      : 'Outstanding ${inr(debt.outstanding)}',
-                  style: context.texts.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: done ? context.semantic.positive : null)),
-              Text('of ${inr(debt.principal)}',
-                  style: context.texts.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant)),
+                done ? 'Paid off 🎉' : 'Outstanding ${inr(debt.outstanding)}',
+                style: context.texts.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: done ? context.semantic.positive : null,
+                ),
+              ),
+              Text(
+                'of ${inr(debt.principal)}',
+                style: context.texts.bodySmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 4),
           Row(
             children: [
               if (debt.startDate.isNotEmpty)
-                Text('Taken ${fmtDay(debt.startDate)}',
-                    style: context.texts.labelSmall
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
+                Text(
+                  'Taken ${fmtDay(debt.startDate)}',
+                  style: context.texts.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               if (debt.lastPaymentDate != null) ...[
                 const SizedBox(width: 10),
-                Text('Last paid ${fmtDay(debt.lastPaymentDate!)}',
-                    style: context.texts.labelSmall
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
+                Text(
+                  'Last paid ${fmtDay(debt.lastPaymentDate!)}',
+                  style: context.texts.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ],
           ),
@@ -273,7 +309,8 @@ class _DebtCard extends StatelessWidget {
 
   Future<void> _recordPayment(BuildContext context, AppModel m) async {
     final amt = TextEditingController(
-        text: debt.emi > 0 ? debt.emi.round().toString() : '');
+      text: debt.emi > 0 ? debt.emi.round().toString() : '',
+    );
     DateTime date = DateTime.now();
     var fromFund = false;
     // Only families that use the Insurance fund see the switch.
@@ -291,7 +328,10 @@ class _DebtCard extends StatelessWidget {
                 keyboardType: TextInputType.number,
                 autofocus: true,
                 decoration: const InputDecoration(
-                    labelText: 'Amount', prefixText: '₹ ', hintText: '0'),
+                  labelText: 'Amount',
+                  prefixText: '₹ ',
+                  hintText: '0',
+                ),
               ),
               const SizedBox(height: 12),
               Row(
@@ -300,10 +340,11 @@ class _DebtCard extends StatelessWidget {
                   TextButton(
                     onPressed: () async {
                       final d = await showDatePicker(
-                          context: c,
-                          initialDate: date,
-                          firstDate: DateTime(2000),
-                          lastDate: DateTime(2100));
+                        context: c,
+                        initialDate: date,
+                        firstDate: DateTime(2000),
+                        lastDate: DateTime(2100),
+                      );
                       if (d != null) setSt(() => date = d);
                     },
                     child: const Text('Change'),
@@ -316,24 +357,30 @@ class _DebtCard extends StatelessWidget {
                   value: fromFund,
                   onChanged: (v) => setSt(() => fromFund = v),
                   title: const Text('Paid from insurance fund'),
-                  subtitle: Text('${inr(m.fundAvailable)} available in the fund'),
+                  subtitle: Text(
+                    '${inr(m.fundAvailable)} available in the fund',
+                  ),
                 ),
             ],
           ),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+              onPressed: () => Navigator.pop(c),
+              child: const Text('Cancel'),
+            ),
             FilledButton(
               onPressed: () {
                 final a = double.tryParse(amt.text.trim()) ?? 0;
                 if (a <= 0) return;
                 Navigator.pop(
-                    c,
-                    DebtPayment(
-                        date: ymd(date),
-                        amount: a,
-                        note: fromFund ? 'From insurance fund' : '',
-                        fromFund: fromFund));
+                  c,
+                  DebtPayment(
+                    date: ymd(date),
+                    amount: a,
+                    note: fromFund ? 'From insurance fund' : '',
+                    fromFund: fromFund,
+                  ),
+                );
               },
               child: const Text('Save'),
             ),
@@ -343,10 +390,12 @@ class _DebtCard extends StatelessWidget {
     );
     if (result != null) {
       await m.addDebtPayment(debt.id, result);
-      if (context.mounted &&
-          debt.paid + result.amount >= debt.principal) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-            content: Text('That clears the loan — nicely done! 🎉')));
+      if (context.mounted && debt.paid + result.amount >= debt.principal) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('That clears the loan — nicely done! 🎉'),
+          ),
+        );
       }
     }
   }
@@ -359,73 +408,91 @@ class _DebtCard extends StatelessWidget {
       builder: (_) => ListenableBuilder(
         listenable: m,
         builder: (context, _) {
-        final live =
-            m.debts.firstWhere((d) => d.id == debt.id, orElse: () => debt);
-        final usesFund = m.payouts.isNotEmpty;
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${live.name} · payments',
-                    style: context.texts.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
-                if (live.payments.isEmpty)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 20),
-                    child: Text('No payments recorded yet.',
+          final live = m.debts.firstWhere(
+            (d) => d.id == debt.id,
+            orElse: () => debt,
+          );
+          final usesFund = m.payouts.isNotEmpty;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${live.name} · payments',
+                    style: context.texts.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (live.payments.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      child: Text(
+                        'No payments recorded yet.',
                         style: TextStyle(
-                            color: context.scheme.onSurfaceVariant)),
-                  )
-                else
-                  ...List.generate(live.payments.length, (i) {
-                    final p = live.payments[i];
-                    return ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Icon(
+                          color: context.scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    )
+                  else
+                    ...List.generate(live.payments.length, (i) {
+                      final p = live.payments[i];
+                      return ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(
                           p.fromFund
                               ? Icons.health_and_safety
                               : Icons.check_circle_outline,
-                          color: p.fromFund ? context.scheme.primary : null),
-                      title: Text(inr(p.amount)),
-                      subtitle: Text([
-                        fmtDay(p.date),
-                        if (p.fromFund) 'From insurance fund',
-                      ].join(' · ')),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (usesFund || p.fromFund)
+                          color: p.fromFund ? context.scheme.primary : null,
+                        ),
+                        title: Text(inr(p.amount)),
+                        subtitle: Text(
+                          [
+                            fmtDay(p.date),
+                            if (p.fromFund) 'From insurance fund',
+                          ].join(' · '),
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (usesFund || p.fromFund)
+                              IconButton(
+                                tooltip: p.fromFund
+                                    ? 'Not paid from insurance fund'
+                                    : 'Mark as paid from insurance fund',
+                                icon: Icon(
+                                  p.fromFund
+                                      ? Icons.remove_moderator_outlined
+                                      : Icons.add_moderator_outlined,
+                                ),
+                                onPressed: () => m.setDebtPaymentFromFund(
+                                  live.id,
+                                  i,
+                                  !p.fromFund,
+                                ),
+                              ),
                             IconButton(
-                              tooltip: p.fromFund
-                                  ? 'Not paid from insurance fund'
-                                  : 'Mark as paid from insurance fund',
-                              icon: Icon(p.fromFund
-                                  ? Icons.remove_moderator_outlined
-                                  : Icons.add_moderator_outlined),
-                              onPressed: () => m.setDebtPaymentFromFund(
-                                  live.id, i, !p.fromFund),
+                              tooltip: 'Delete payment',
+                              icon: Icon(
+                                Icons.delete_outline,
+                                color: context.semantic.negative,
+                              ),
+                              onPressed: () {
+                                m.removeDebtPayment(live.id, i);
+                                Navigator.pop(context);
+                              },
                             ),
-                          IconButton(
-                            tooltip: 'Delete payment',
-                            icon: Icon(Icons.delete_outline,
-                                color: context.semantic.negative),
-                            onPressed: () {
-                              m.removeDebtPayment(live.id, i);
-                              Navigator.pop(context);
-                            },
-                          ),
-                        ],
-                      ),
-                    );
-                  }),
-              ],
+                          ],
+                        ),
+                      );
+                    }),
+                ],
+              ),
             ),
-          ),
-        );
+          );
         },
       ),
     );
@@ -456,13 +523,16 @@ class _DebtEditorSheet extends StatefulWidget {
 class _DebtEditorSheetState extends State<_DebtEditorSheet> {
   late final _name = TextEditingController(text: widget.debt?.name ?? '');
   late final _principal = TextEditingController(
-      text: widget.debt != null ? widget.debt!.principal.round().toString() : '');
+    text: widget.debt != null ? widget.debt!.principal.round().toString() : '',
+  );
   late final _rate = TextEditingController(
-      text: (widget.debt?.rate ?? 0) > 0
-          ? widget.debt!.rate.toString()
-          : '');
+    text: (widget.debt?.rate ?? 0) > 0 ? widget.debt!.rate.toString() : '',
+  );
   late final _emi = TextEditingController(
-      text: (widget.debt?.emi ?? 0) > 0 ? widget.debt!.emi.round().toString() : '');
+    text: (widget.debt?.emi ?? 0) > 0
+        ? widget.debt!.emi.round().toString()
+        : '',
+  );
   late String _type = widget.debt?.type ?? kDebtTypes.first;
   late DateTime _start =
       DateTime.tryParse(widget.debt?.startDate ?? '') ?? DateTime.now();
@@ -479,21 +549,26 @@ class _DebtEditorSheetState extends State<_DebtEditorSheet> {
   Future<void> _save() async {
     final principal = double.tryParse(_principal.text.trim()) ?? 0;
     if (_name.text.trim().isEmpty || principal <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Enter a name and a loan amount greater than 0.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a name and a loan amount greater than 0.'),
+        ),
+      );
       return;
     }
-    await context.read<AppModel>().saveDebt(Debt(
-          id: widget.debt?.id ?? '',
-          name: _name.text.trim(),
-          type: _type,
-          principal: principal,
-          rate: double.tryParse(_rate.text.trim()) ?? 0,
-          emi: double.tryParse(_emi.text.trim()) ?? 0,
-          startDate: ymd(_start),
-          payments: widget.debt?.payments ?? const [],
-          closed: widget.debt?.closed ?? false,
-        ));
+    await context.read<AppModel>().saveDebt(
+      Debt(
+        id: widget.debt?.id ?? '',
+        name: _name.text.trim(),
+        type: _type,
+        principal: principal,
+        rate: double.tryParse(_rate.text.trim()) ?? 0,
+        emi: double.tryParse(_emi.text.trim()) ?? 0,
+        startDate: ymd(_start),
+        payments: widget.debt?.payments ?? const [],
+        closed: widget.debt?.closed ?? false,
+      ),
+    );
     if (mounted) Navigator.pop(context);
   }
 
@@ -507,15 +582,20 @@ class _DebtEditorSheetState extends State<_DebtEditorSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(isEdit ? 'Edit loan' : 'Add a loan',
-                style: context.texts.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              isEdit ? 'Edit loan' : 'Add a loan',
+              style: context.texts.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 16),
             DropdownButtonFormField<String>(
               initialValue: _type,
               isExpanded: true,
               decoration: const InputDecoration(
-                  labelText: 'Type', prefixIcon: Icon(Icons.category_outlined)),
+                labelText: 'Type',
+                prefixIcon: Icon(Icons.category_outlined),
+              ),
               items: kDebtTypes
                   .map((t) => DropdownMenuItem(value: t, child: Text(t)))
                   .toList(),
@@ -523,46 +603,65 @@ class _DebtEditorSheetState extends State<_DebtEditorSheet> {
             ),
             const SizedBox(height: 12),
             TextField(
-                controller: _name,
-                decoration: const InputDecoration(
-                    labelText: 'Name', hintText: 'e.g. SBI home loan')),
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: 'Name',
+                hintText: 'e.g. SBI home loan',
+              ),
+            ),
             const SizedBox(height: 12),
             TextField(
-                controller: _principal,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: 'Loan amount', prefixText: '₹ ', hintText: '0')),
+              controller: _principal,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Loan amount',
+                prefixText: '₹ ',
+                hintText: '0',
+              ),
+            ),
             const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: TextField(
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
                     controller: _rate,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                        labelText: 'Interest %', hintText: 'optional')),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
+                      labelText: 'Interest %',
+                      hintText: 'optional',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
                     controller: _emi,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                        labelText: 'EMI', prefixText: '₹ ', hintText: 'optional')),
-              ),
-            ]),
+                      labelText: 'EMI',
+                      prefixText: '₹ ',
+                      hintText: 'optional',
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             InkWell(
               onTap: () async {
                 final d = await showDatePicker(
-                    context: context,
-                    initialDate: _start,
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100));
+                  context: context,
+                  initialDate: _start,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime(2100),
+                );
                 if (d != null) setState(() => _start = d);
               },
               child: InputDecorator(
                 decoration: const InputDecoration(
-                    labelText: 'Loan taken on', prefixIcon: Icon(Icons.event)),
+                  labelText: 'Loan taken on',
+                  prefixIcon: Icon(Icons.event),
+                ),
                 child: Text(fmtDay(ymd(_start))),
               ),
             ),

@@ -155,6 +155,46 @@ await t('non-member cannot add a to-do', () => assertFails(
 await t('other family data still shared with members', () => assertSucceeds(
   getDoc(doc(db('mem'), 'families/F/expenses/e1'))));
 
+// ---------- view-only members ----------
+async function makeViewer() {
+  await env.withSecurityRulesDisabled((c) => updateDoc(doc(c.firestore(), 'families/F'), { viewers: ['mem'] }));
+}
+await t('owner can make a member view-only', () => assertSucceeds(
+  updateDoc(doc(db('owner'), 'families/F'), { viewers: ['mem'] })));
+await t('member cannot change who is view-only', () => assertFails(
+  updateDoc(doc(db('mem'), 'families/F'), { viewers: [] })));
+await t('viewer can still read family data', async () => {
+  await makeViewer();
+  await assertSucceeds(getDoc(doc(db('mem'), 'families/F/expenses/e1')));
+});
+await t('viewer cannot add or change expenses', async () => {
+  await makeViewer();
+  await assertFails(setDoc(doc(db('mem'), 'families/F/expenses/e2'), { amount: 5 }));
+  await assertFails(updateDoc(doc(db('mem'), 'families/F/expenses/e1'), { amount: 99 }));
+});
+await t('viewer cannot rename the family', async () => {
+  await makeViewer();
+  await assertFails(updateDoc(doc(db('mem'), 'families/F'), { name: 'Hacked' }));
+});
+await t('viewer cannot remove their own view-only status', async () => {
+  await makeViewer();
+  await assertFails(updateDoc(doc(db('mem'), 'families/F'), { viewers: [] }));
+});
+await t('viewer can use the shopping list', async () => {
+  await makeViewer();
+  await assertSucceeds(setDoc(doc(db('mem'), 'families/F/shopping/s1'), { name: 'Milk', done: false }));
+});
+await t('viewer can keep their own to-dos', async () => {
+  await makeViewer();
+  await assertSucceeds(setDoc(doc(db('mem'), 'families/F/todos/v1'), todo('mem')));
+});
+await t('viewer can still leave the family', async () => {
+  await makeViewer();
+  await assertSucceeds(updateDoc(doc(db('mem'), 'families/F'), { 'members.mem': deleteField() }));
+});
+await t('editing member can still add expenses', () => assertSucceeds(
+  setDoc(doc(db('mem'), 'families/F/expenses/e3'), { amount: 7 })));
+
 await env.cleanup();
 for (const [s, n] of results) console.log(`${s}  ${n}`);
 const failed = results.filter((r) => r[0] === 'FAIL').length;

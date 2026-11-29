@@ -37,6 +37,8 @@ service cloud.firestore {
     match /families/{fid} {
       function isMember() { return signedIn() && request.auth.uid in resource.data.members; }
       function isOwner()  { return signedIn() && resource.data.ownerUid == request.auth.uid; }
+      // View-only members (kids, elderly parents): may read, not change.
+      function isViewer() { return request.auth.uid in resource.data.get('viewers', []); }
       function changed()  { return request.resource.data.diff(resource.data).affectedKeys(); }
       function membersDiff() {
         return request.resource.data.members.diff(resource.data.members);
@@ -65,13 +67,15 @@ service cloud.firestore {
           && request.auth.uid in request.resource.data.members
           && request.resource.data.inviteCode is string
           && request.resource.data.inviteCode.size() >= 6)
-        // MEMBER: may edit family content, but not ownership or the invite
-        // code, and within `members` may only touch their OWN entry (update
-        // it, or remove it to leave the family).
+        // MEMBER: may edit family content, but not ownership, the invite
+        // code or who is view-only, and within `members` may only touch
+        // their OWN entry (update it, or remove it to leave the family).
+        // A view-only member may only do the latter.
         || (isMember() && !isOwner()
-          && !changed().hasAny(['ownerUid', 'inviteCode'])
+          && !changed().hasAny(['ownerUid', 'inviteCode', 'viewers'])
           && (!changed().hasAny(['members'])
-              || membersDiff().affectedKeys().hasOnly([request.auth.uid])))
+              || membersDiff().affectedKeys().hasOnly([request.auth.uid]))
+          && (!isViewer() || changed().hasOnly(['members'])))
         // JOIN: a non-member may only ADD THEMSELVES — nobody else is
         // removed or changed — and must present the family's current invite
         // code (which only members and invitees know; families can't be read
@@ -108,9 +112,16 @@ service cloud.firestore {
       match /{sub}/{document=**} {
         // `todos` has its own owner-only rule above; rules are OR-ed, so it
         // must be left out here or every member could read every to-do.
-        allow read, write: if signedIn()
+        allow read: if signedIn()
           && sub != 'todos'
           && request.auth.uid in get(familyPath(fid)).data.members;
+        // View-only members can't change family data, except the shared
+        // shopping list.
+        allow write: if signedIn()
+          && sub != 'todos'
+          && request.auth.uid in get(familyPath(fid)).data.members
+          && (sub == 'shopping'
+              || !(request.auth.uid in get(familyPath(fid)).data.get('viewers', [])));
       }
     }
   }

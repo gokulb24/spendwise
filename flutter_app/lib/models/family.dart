@@ -8,6 +8,10 @@ class Family {
   final Map<String, dynamic> members; // uid -> {name,email} (app users)
   final List<String> categories; // custom category list (empty = use defaults)
 
+  /// App users who can only view (e.g. kids, elderly parents). Only the
+  /// owner can change this list.
+  final List<String> viewers;
+
   Family({
     required this.id,
     required this.name,
@@ -16,7 +20,15 @@ class Family {
     required this.memberNames,
     required this.members,
     this.categories = const [],
+    this.viewers = const [],
   });
+
+  /// Display name of an app user, e.g. for "Added by Amma".
+  String nameOf(String? uid) {
+    if (uid == null) return '';
+    final v = members[uid];
+    return v is Map ? (v['name'] ?? '').toString() : '';
+  }
 
   factory Family.fromMap(String id, Map<String, dynamic> m) => Family(
         id: id,
@@ -28,6 +40,9 @@ class Family {
             .toList(),
         members: (m['members'] as Map?)?.cast<String, dynamic>() ?? {},
         categories: ((m['categories'] as List?) ?? const [])
+            .map((e) => e.toString())
+            .toList(),
+        viewers: ((m['viewers'] as List?) ?? const [])
             .map((e) => e.toString())
             .toList(),
       );

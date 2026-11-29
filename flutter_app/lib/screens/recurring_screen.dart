@@ -18,12 +18,14 @@ class RecurringScreen extends StatelessWidget {
       ..sort((a, b) => a.nextDate.compareTo(b.nextDate));
     return Scaffold(
       appBar: AppBar(title: const Text('Recurring transactions')),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'recFab',
-        onPressed: () => showRecurringEditor(context, m, null),
-        icon: const Icon(Icons.add),
-        label: const Text('New'),
-      ),
+      floatingActionButton: !context.watch<AppModel>().canEdit
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'recFab',
+              onPressed: () => showRecurringEditor(context, m, null),
+              icon: const Icon(Icons.add),
+              label: const Text('New'),
+            ),
       body: items.isEmpty
           ? Center(
               child: Padding(
@@ -33,16 +35,21 @@ class RecurringScreen extends StatelessWidget {
                   children: [
                     Icon(Icons.repeat, size: 44, color: scheme.primary),
                     const SizedBox(height: 12),
-                    Text('No recurring transactions',
-                        style: context.texts.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(
+                      'No recurring transactions',
+                      style: context.texts.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     const SizedBox(height: 6),
                     Text(
-                        'Set up rent, EMIs, subscriptions or salary once and '
-                        'the app adds them automatically each cycle.',
-                        textAlign: TextAlign.center,
-                        style: context.texts.bodyMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                      'Set up rent, EMIs, subscriptions or salary once and '
+                      'the app adds them automatically each cycle.',
+                      textAlign: TextAlign.center,
+                      style: context.texts.bodyMedium?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -77,24 +84,29 @@ class _RecurringCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(r.desc.isEmpty ? r.cat : r.desc,
-                    style: context.texts.titleMedium
-                        ?.copyWith(fontWeight: FontWeight.w700)),
+                Text(
+                  r.desc.isEmpty ? r.cat : r.desc,
+                  style: context.texts.titleMedium?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
-                    '${inr(r.amt)} · ${r.frequency[0].toUpperCase()}${r.frequency.substring(1)} · ${r.mem}',
-                    style: context.texts.bodySmall
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
+                  '${inr(r.amt)} · ${r.frequency[0].toUpperCase()}${r.frequency.substring(1)} · ${r.mem}',
+                  style: context.texts.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
                 const SizedBox(height: 2),
                 Text(
-                    r.active
-                        ? 'Next: ${fmtDay(r.nextDate)}'
-                        : 'Paused',
-                    style: context.texts.labelSmall?.copyWith(
-                        color: r.active
-                            ? context.semantic.positive
-                            : context.semantic.warning,
-                        fontWeight: FontWeight.w700)),
+                  r.active ? 'Next: ${fmtDay(r.nextDate)}' : 'Paused',
+                  style: context.texts.labelSmall?.copyWith(
+                    color: r.active
+                        ? context.semantic.positive
+                        : context.semantic.warning,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ],
             ),
           ),
@@ -119,7 +131,10 @@ class _RecurringCard extends StatelessWidget {
 }
 
 Future<void> showRecurringEditor(
-    BuildContext context, AppModel m, Recurring? r) {
+  BuildContext context,
+  AppModel m,
+  Recurring? r,
+) {
   return showModalBottomSheet(
     context: context,
     isScrollControlled: true,
@@ -143,9 +158,10 @@ class _RecurringEditorSheet extends StatefulWidget {
 class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
   late final _desc = TextEditingController(text: widget.recurring?.desc ?? '');
   late final _amt = TextEditingController(
-      text: widget.recurring != null
-          ? widget.recurring!.amt.round().toString()
-          : '');
+    text: widget.recurring != null
+        ? widget.recurring!.amt.round().toString()
+        : '',
+  );
   late String _cat = widget.recurring?.cat ?? kCategories.first;
   late String _mem = widget.recurring?.mem ?? '';
   late String _pay = widget.recurring?.pay ?? kPayments.first;
@@ -171,32 +187,39 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
     final amt = double.tryParse(_amt.text.trim()) ?? 0;
     if (amt <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Enter an amount greater than 0.')));
+        const SnackBar(content: Text('Enter an amount greater than 0.')),
+      );
       return;
     }
     final m = context.read<AppModel>();
     final mem = m.members.contains(_mem)
         ? _mem
         : (m.members.isNotEmpty ? m.members.first : '');
-    await m.saveRecurring(Recurring(
-      id: widget.recurring?.id ?? '',
-      desc: _desc.text.trim().isEmpty ? '(no description)' : _desc.text.trim(),
-      cat: _cat,
-      mem: mem,
-      amt: amt,
-      pay: _pay,
-      frequency: _freq,
-      nextDate: ymd(_next),
-      active: widget.recurring?.active ?? true,
-    ));
+    await m.saveRecurring(
+      Recurring(
+        id: widget.recurring?.id ?? '',
+        desc: _desc.text.trim().isEmpty
+            ? '(no description)'
+            : _desc.text.trim(),
+        cat: _cat,
+        mem: mem,
+        amt: amt,
+        pay: _pay,
+        frequency: _freq,
+        nextDate: ymd(_next),
+        active: widget.recurring?.active ?? true,
+      ),
+    );
     if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final model = context.watch<AppModel>();
-    final members =
-        {...model.members, _mem}.where((s) => s.isNotEmpty).toList();
+    final members = {
+      ...model.members,
+      _mem,
+    }.where((s) => s.isNotEmpty).toList();
     final cats = {...model.categories, _cat}.toList();
     final isEdit = widget.recurring != null;
     return SafeArea(
@@ -206,53 +229,87 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(isEdit ? 'Edit recurring' : 'New recurring transaction',
-                style: context.texts.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              isEdit ? 'Edit recurring' : 'New recurring transaction',
+              style: context.texts.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 16),
             TextField(
-                controller: _desc,
-                decoration: const InputDecoration(
-                    labelText: 'Description', hintText: 'e.g. House rent')),
+              controller: _desc,
+              decoration: const InputDecoration(
+                labelText: 'Description',
+                hintText: 'e.g. House rent',
+              ),
+            ),
             const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: TextField(
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
                     controller: _amt,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                        labelText: 'Amount', prefixText: '₹ ', hintText: '0')),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _dd('Frequency', kFrequencies, _freq,
-                    Icons.repeat, (v) => setState(() => _freq = v!),
-                    capitalize: true),
-              ),
-            ]),
+                      labelText: 'Amount',
+                      prefixText: '₹ ',
+                      hintText: '0',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _dd(
+                    'Frequency',
+                    kFrequencies,
+                    _freq,
+                    Icons.repeat,
+                    (v) => setState(() => _freq = v!),
+                    capitalize: true,
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
-            _dd('Category', cats, _cat, Icons.category_outlined,
-                (v) => setState(() => _cat = v!)),
+            _dd(
+              'Category',
+              cats,
+              _cat,
+              Icons.category_outlined,
+              (v) => setState(() => _cat = v!),
+            ),
             const SizedBox(height: 12),
-            _dd('Member', members, _mem, Icons.person_outline,
-                (v) => setState(() => _mem = v!)),
+            _dd(
+              'Member',
+              members,
+              _mem,
+              Icons.person_outline,
+              (v) => setState(() => _mem = v!),
+            ),
             const SizedBox(height: 12),
-            _dd('Payment', kPayments, _pay, Icons.credit_card,
-                (v) => setState(() => _pay = v!)),
+            _dd(
+              'Payment',
+              kPayments,
+              _pay,
+              Icons.credit_card,
+              (v) => setState(() => _pay = v!),
+            ),
             const SizedBox(height: 12),
             InkWell(
               onTap: () async {
                 final d = await showDatePicker(
-                    context: context,
-                    initialDate: _next,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime(2100));
+                  context: context,
+                  initialDate: _next,
+                  firstDate: DateTime(2020),
+                  lastDate: DateTime(2100),
+                );
                 if (d != null) setState(() => _next = d);
               },
               child: InputDecorator(
                 decoration: const InputDecoration(
-                    labelText: 'Starts / next on',
-                    prefixIcon: Icon(Icons.event)),
+                  labelText: 'Starts / next on',
+                  prefixIcon: Icon(Icons.event),
+                ),
                 child: Text(fmtDay(ymd(_next))),
               ),
             ),
@@ -268,22 +325,29 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
     );
   }
 
-  Widget _dd(String label, List<String> items, String value, IconData icon,
-      ValueChanged<String?> onChanged,
-      {bool capitalize = false}) {
+  Widget _dd(
+    String label,
+    List<String> items,
+    String value,
+    IconData icon,
+    ValueChanged<String?> onChanged, {
+    bool capitalize = false,
+  }) {
     final safe = items.contains(value) ? value : items.first;
     return DropdownButtonFormField<String>(
       initialValue: safe,
       isExpanded: true,
       decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon)),
       items: items
-          .map((e) => DropdownMenuItem(
+          .map(
+            (e) => DropdownMenuItem(
               value: e,
               child: Text(
-                  capitalize
-                      ? '${e[0].toUpperCase()}${e.substring(1)}'
-                      : e,
-                  overflow: TextOverflow.ellipsis)))
+                capitalize ? '${e[0].toUpperCase()}${e.substring(1)}' : e,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          )
           .toList(),
       onChanged: onChanged,
     );

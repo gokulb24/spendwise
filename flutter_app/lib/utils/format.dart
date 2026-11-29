@@ -97,3 +97,18 @@ String generateInviteCode([Random? random]) {
   }
   return sb.toString();
 }
+
+/// "just now", "5m ago", "3h ago", "Yesterday", "24 Nov" for a timestamp.
+String timeAgo(int ms, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  final diff = n.difference(t);
+  if (diff.inMinutes < 1) return 'just now';
+  if (diff.inMinutes < 60) return '${diff.inMinutes}m ago';
+  if (diff.inHours < 24 && t.day == n.day) return '${diff.inHours}h ago';
+  final y = DateTime(n.year, n.month, n.day).subtract(const Duration(days: 1));
+  if (t.year == y.year && t.month == y.month && t.day == y.day) {
+    return 'Yesterday';
+  }
+  return DateFormat(t.year == n.year ? 'd MMM' : 'd MMM yyyy').format(t);
+}

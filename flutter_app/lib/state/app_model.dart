@@ -9,6 +9,7 @@ import '../data/constants.dart';
 import '../models/debt.dart';
 import '../models/expense.dart';
 import '../models/family.dart';
+import '../models/family_extras.dart';
 import '../models/fund_use.dart';
 import '../models/goal.dart';
 import '../models/investment.dart';
@@ -16,6 +17,7 @@ import '../models/payout.dart';
 import '../models/recurring.dart';
 import '../models/todo.dart';
 import '../services/notification_service.dart';
+import '../utils/family_logic.dart';
 import '../utils/format.dart';
 import '../utils/insurance_import.dart';
 import '../utils/summary.dart';
@@ -45,6 +47,15 @@ class AppModel extends ChangeNotifier {
   List<Todo> todos = []; // the signed-in user's own to-dos
   List<Payout> payouts = [];
   List<FundUse> fundUses = [];
+  List<ShoppingItem> shopping = [];
+  List<FamilyEvent> events = [];
+  List<Policy> policies = [];
+  List<FamilyDate> familyDates = [];
+  List<Settlement> settlements = [];
+
+  /// Monthly spending limit per tracked person (name -> amount).
+  Map<String, double> allowances = {};
+  Timer? _alertTimer;
   bool fromCache = false; // true when showing offline-cached data
   bool _recurringRan = false; // generate due recurring entries once per session
 
@@ -344,7 +355,9 @@ class AppModel extends ChangeNotifier {
       incomeByMonth = _numMapMap(d['incomeByMonth']);
       budgetsByMonth = _numMapMap(d['budgetsByMonth']);
       totalOverrideByMonth = _numMap(d['totalOverrideByMonth']);
+      allowances = _numMap(d['allowances']);
       notifyListeners();
+      _checkBudgetAlerts();
     }));
 
     _subs.add(fref.collection('expenses').snapshots().listen((snap) {
@@ -353,6 +366,7 @@ class AppModel extends ChangeNotifier {
           .toList();
       fromCache = snap.metadata.isFromCache;
       notifyListeners();
+      _checkBudgetAlerts();
     }));
 
     _subs.add(fref.collection('goals').snapshots().listen((snap) {
@@ -366,12 +380,14 @@ class AppModel extends ChangeNotifier {
           snap.docs.map((d) => Recurring.fromMap(d.id, d.data())).toList();
       notifyListeners();
       _generateDueRecurring(); // create any expenses that are now due
+      _scheduleAlertsSoon();
     }));
 
     _subs.add(fref.collection('debts').snapshots().listen((snap) {
       debts = snap.docs.map((d) => Debt.fromMap(d.id, d.data())).toList()
         ..sort((a, b) => b.outstanding.compareTo(a.outstanding));
       notifyListeners();
+      _scheduleAlertsSoon();
     }));
 
     _subs.add(fref.collection('investments').snapshots().listen((snap) {
@@ -404,7 +420,50 @@ class AppModel extends ChangeNotifier {
         ..sort((a, b) => a.dateTime.compareTo(b.dateTime));
       notifyListeners();
       // Keep this phone's notifications in sync with *my* open to-dos only.
-      NotificationService.rescheduleAll(todos.where((t) => !t.done).toList());
+      _scheduleAlertsSoon();
+    }));
+
+    _subs.add(fref.collection('shopping').snapshots().listen((snap) {
+      shopping = snap.docs
+          .map((d) => ShoppingItem.fromMap(d.id, d.data()))
+          .toList()
+        ..sort((a, b) => a.done != b.done
+            ? (a.done ? 1 : -1)
+            : b.at.compareTo(a.at));
+      notifyListeners();
+    }));
+
+    _subs.add(fref.collection('events').snapshots().listen((snap) {
+      events = snap.docs.map((d) => FamilyEvent.fromMap(d.id, d.data())).toList()
+        ..sort((a, b) => a.closed != b.closed
+            ? (a.closed ? 1 : -1)
+            : b.start.compareTo(a.start));
+      notifyListeners();
+    }));
+
+    _subs.add(fref.collection('policies').snapshots().listen((snap) {
+      policies = snap.docs.map((d) => Policy.fromMap(d.id, d.data())).toList()
+        ..sort((a, b) => a.nextDue.compareTo(b.nextDue));
+      notifyListeners();
+      _scheduleAlertsSoon();
+    }));
+
+    _subs.add(fref.collection('dates').snapshots().listen((snap) {
+      familyDates =
+          snap.docs.map((d) => FamilyDate.fromMap(d.id, d.data())).toList();
+      final now = DateTime.now();
+      familyDates.sort(
+          (a, b) => nextOccurrence(a, now).compareTo(nextOccurrence(b, now)));
+      notifyListeners();
+      _scheduleAlertsSoon();
+    }));
+
+    _subs.add(fref.collection('settlements').snapshots().listen((snap) {
+      settlements = snap.docs
+          .map((d) => Settlement.fromMap(d.id, d.data()))
+          .toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+      notifyListeners();
     }));
     _adoptOldReminders(fref, uid);
 
@@ -832,6 +891,301 @@ class AppModel extends ChangeNotifier {
     }
   }
 
+  // ---- family: who's who --------------------------------------------------
+
+  /// View-only member (kids, elderly parents): can see but not change family
+  /// money data. They can still use their own to-dos and the shopping list.
+  bool get isViewer =>
+      family != null && user != null && family!.viewers.contains(user!.uid);
+  bool get canEdit => !isViewer;
+
+  /// Display name for an app user's uid ("Amma"), or '' if unknown.
+  String nameOfUid(String? uid) => family?.nameOf(uid) ?? '';
+
+  /// Owner only: make an app user view-only or give back edit access.
+  Future<void> setViewer(String uid, bool viewer) =>
+      _familyDoc.update({
+        'viewers': viewer
+            ? FieldValue.arrayUnion([uid])
+            : FieldValue.arrayRemove([uid]),
+      });
+
+  /// Latest expenses by when they were added (for the activity feed).
+  List<Expense> recentActivity(int limit) {
+    final list = [...expenses]..sort((a, b) {
+        final x = (b.at ?? 0).compareTo(a.at ?? 0);
+        return x != 0 ? x : b.date.compareTo(a.date);
+      });
+    return list.take(limit).toList();
+  }
+
+  // ---- shopping list (shared) ----------------------------------------------
+
+  Future<void> addShoppingItem(String name, {String qty = ''}) =>
+      _familyDoc.collection('shopping').add(ShoppingItem(
+            id: '',
+            name: name,
+            qty: qty,
+            addedBy: user?.uid ?? '',
+            at: DateTime.now().millisecondsSinceEpoch,
+          ).toMap());
+
+  Future<void> setShoppingDone(String id, bool done) =>
+      _familyDoc.collection('shopping').doc(id).update(
+          {'done': done, 'doneBy': done ? (user?.uid ?? '') : ''});
+
+  Future<void> deleteShoppingItem(String id) =>
+      _familyDoc.collection('shopping').doc(id).delete();
+
+  Future<void> clearBoughtItems() async {
+    final batch = _db.batch();
+    for (final i in shopping.where((i) => i.done)) {
+      batch.delete(_familyDoc.collection('shopping').doc(i.id));
+    }
+    await batch.commit();
+  }
+
+  // ---- events (budgets that span months) ---------------------------------
+
+  Future<void> saveEvent(FamilyEvent e) {
+    final col = _familyDoc.collection('events');
+    return e.id.isEmpty ? col.add(e.toMap()) : col.doc(e.id).set(e.toMap());
+  }
+
+  Future<void> deleteEvent(String id) =>
+      _familyDoc.collection('events').doc(id).delete();
+
+  List<Expense> expensesForEvent(String id) =>
+      expenses.where((e) => e.event == id).toList()
+        ..sort((a, b) => b.date.compareTo(a.date));
+
+  double spentOnEvent(String id) =>
+      expenses.where((e) => e.event == id).fold(0.0, (s, e) => s + e.amt);
+
+  // ---- insurance policies --------------------------------------------------
+
+  Future<void> savePolicy(Policy p) {
+    final col = _familyDoc.collection('policies');
+    return p.id.isEmpty ? col.add(p.toMap()) : col.doc(p.id).set(p.toMap());
+  }
+
+  Future<void> deletePolicy(String id) =>
+      _familyDoc.collection('policies').doc(id).delete();
+
+  /// Premium paid: move the due date on, and optionally record the expense.
+  Future<void> markPremiumPaid(Policy p, {bool addAsExpense = true}) async {
+    await _familyDoc
+        .collection('policies')
+        .doc(p.id)
+        .update({'nextDue': advancePremium(p.nextDue, p.frequency)});
+    if (addAsExpense && p.premium > 0) {
+      await addExpense(Expense(
+        id: '',
+        date: todayIso(),
+        desc: '${p.name} premium',
+        cat: categories.contains('Insurance') ? 'Insurance' : categories.first,
+        mem: members.contains(p.insured)
+            ? p.insured
+            : (members.isNotEmpty ? members.first : ''),
+        amt: p.premium,
+        pay: 'Bank Transfer',
+      ));
+    }
+  }
+
+  // ---- family dates (birthdays, anniversaries) -----------------------------
+
+  Future<void> saveFamilyDate(FamilyDate d) {
+    final col = _familyDoc.collection('dates');
+    return d.id.isEmpty ? col.add(d.toMap()) : col.doc(d.id).set(d.toMap());
+  }
+
+  Future<void> deleteFamilyDate(String id) =>
+      _familyDoc.collection('dates').doc(id).delete();
+
+  // ---- settle up -----------------------------------------------------------
+
+  Map<String, double> get balances => settleBalances(expenses, settlements);
+
+  List<({String from, String to, double amount})> get suggestedPayments =>
+      suggestPayments(balances);
+
+  Future<void> addSettlement(String from, String to, double amount) =>
+      _familyDoc.collection('settlements').add(Settlement(
+              id: '', from: from, to: to, amount: amount, date: todayIso())
+          .toMap());
+
+  Future<void> deleteSettlement(String id) =>
+      _familyDoc.collection('settlements').doc(id).delete();
+
+  // ---- coming up & alerts --------------------------------------------------
+
+  /// Bills, EMIs, premiums and family dates in the next [days] days, soonest
+  /// first (for the Dashboard's "Coming up" card).
+  List<UpcomingItem> upcoming({int days = 7}) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final end = today.add(Duration(days: days));
+    bool inRange(DateTime d) => !d.isBefore(today) && !d.isAfter(end);
+    final out = <UpcomingItem>[];
+    for (final r in recurring.where((r) => r.active)) {
+      final d = DateTime.tryParse(r.nextDate);
+      if (d != null && inRange(d)) {
+        out.add(UpcomingItem(d, r.desc, inr(r.amt), UpcomingKind.bill));
+      }
+    }
+    for (final debt in debts) {
+      final d = nextEmiDue(debt, now);
+      if (d != null && inRange(d)) {
+        out.add(UpcomingItem(d, '${debt.name} EMI', inr(debt.emi), UpcomingKind.emi));
+      }
+    }
+    for (final p in policies) {
+      final d = DateTime.tryParse(p.nextDue);
+      // Overdue premiums stay listed until marked paid.
+      if (d != null && !d.isAfter(end)) {
+        out.add(UpcomingItem(d, '${p.name} premium',
+            p.premium > 0 ? inr(p.premium) : p.insurer, UpcomingKind.premium));
+      }
+    }
+    for (final f in familyDates) {
+      final d = nextOccurrence(f, now);
+      if (inRange(d)) {
+        final years = f.year != null ? d.year - f.year! : null;
+        out.add(UpcomingItem(
+            d,
+            f.name,
+            years != null && years > 0
+                ? (f.type == 'Birthday' ? 'Turns $years' : '$years years')
+                : f.type,
+            UpcomingKind.date));
+      }
+    }
+    out.sort((a, b) => a.date.compareTo(b.date));
+    return out;
+  }
+
+  void _scheduleAlertsSoon() {
+    _alertTimer?.cancel();
+    _alertTimer = Timer(const Duration(milliseconds: 600), syncAlerts);
+  }
+
+  /// Rebuild every scheduled notification on this phone: my to-dos, plus
+  /// family bills, EMIs, premiums and dates (if switched on in Settings).
+  Future<void> syncAlerts() async {
+    final now = DateTime.now();
+    DateTime at(DateTime d, int h, [int m = 0]) =>
+        DateTime(d.year, d.month, d.day, h, m);
+    final alerts = <PlannedAlert>[
+      for (final t in todos.where((t) => !t.done))
+        PlannedAlert(
+          key: 'todo:${t.id}',
+          when: t.dateTime,
+          title: t.title.isEmpty ? 'To-do' : t.title,
+          body: t.note.isNotEmpty
+              ? t.note
+              : 'Time to do this. Tap to open your plan.',
+          asAlarm: true,
+        ),
+    ];
+    if (AlertPrefs.bills) {
+      for (final r in recurring.where((r) => r.active)) {
+        final d = DateTime.tryParse(r.nextDate);
+        if (d == null) continue;
+        alerts.add(PlannedAlert(
+            key: 'bill:${r.id}:${r.nextDate}',
+            when: at(d.subtract(const Duration(days: 1)), 9),
+            title: '${r.desc} due tomorrow',
+            body: '${inr(r.amt)} · ${r.frequency} bill'));
+      }
+      for (final debt in debts) {
+        final d = nextEmiDue(debt, now);
+        if (d == null) continue;
+        alerts.add(PlannedAlert(
+            key: 'emi:${debt.id}:${ymd(d)}',
+            when: at(d.subtract(const Duration(days: 1)), 9),
+            title: '${debt.name} EMI due tomorrow',
+            body: '${inr(debt.emi)} · ${fmtDay(ymd(d))}'));
+      }
+      for (final p in policies) {
+        final d = DateTime.tryParse(p.nextDue);
+        if (d == null) continue;
+        for (final before in const [7, 1]) {
+          alerts.add(PlannedAlert(
+              key: 'premium:${p.id}:${p.nextDue}:$before',
+              when: at(d.subtract(Duration(days: before)), 9),
+              title: before == 1
+                  ? '${p.name} premium due tomorrow'
+                  : '${p.name} premium due in a week',
+              body: [
+                if (p.premium > 0) inr(p.premium),
+                if (p.insurer.isNotEmpty) p.insurer,
+                fmtDay(p.nextDue),
+              ].join(' · ')));
+        }
+      }
+    }
+    if (AlertPrefs.dates) {
+      for (final f in familyDates) {
+        final d = nextOccurrence(f, now);
+        alerts.add(PlannedAlert(
+            key: 'date:${f.id}:${ymd(d)}:eve',
+            when: at(d.subtract(const Duration(days: 1)), 19),
+            title: '${f.name} is tomorrow',
+            body: '${f.type} · ${fmtDay(ymd(d))}'));
+        alerts.add(PlannedAlert(
+            key: 'date:${f.id}:${ymd(d)}:day',
+            when: at(d, 8),
+            title: 'Today: ${f.name}',
+            body: f.type == 'Birthday' ? "Don't forget to wish them!" : f.type));
+      }
+    }
+    await NotificationService.rescheduleAll(alerts);
+  }
+
+  /// Budget and allowance alerts for THIS calendar month: notify once when a
+  /// category (or a person's allowance) passes 80% and again at 100%.
+  Future<void> _checkBudgetAlerts() async {
+    if (!AlertPrefs.budgets || family == null) return;
+    final month = ym(DateTime.now());
+    final thisMonth = expenses.where((e) => ymStr(e.date) == month);
+    final byCat = <String, double>{};
+    final byMem = <String, double>{};
+    for (final e in thisMonth) {
+      byCat[e.cat] = (byCat[e.cat] ?? 0) + e.amt;
+      byMem[e.mem] = (byMem[e.mem] ?? 0) + e.amt;
+    }
+    final budgets = budgetsByMonth[month] ?? const <String, double>{};
+    for (final entry in budgets.entries) {
+      final spent = byCat[entry.key] ?? 0;
+      final level = budgetLevel(spent, entry.value);
+      if (level == 0) continue;
+      if (!await NotificationService.claimOnce('budget:$month:${entry.key}:$level')) {
+        continue;
+      }
+      await NotificationService.showNow(
+          'budget:$month:${entry.key}',
+          level == 100
+              ? '${entry.key}: budget used up'
+              : '${entry.key}: ${((spent / entry.value) * 100).floor()}% of budget used',
+          '${inr(spent)} of ${inr(entry.value)} this month');
+    }
+    for (final entry in allowances.entries) {
+      final spent = byMem[entry.key] ?? 0;
+      final level = budgetLevel(spent, entry.value);
+      if (level == 0) continue;
+      if (!await NotificationService.claimOnce('allow:$month:${entry.key}:$level')) {
+        continue;
+      }
+      await NotificationService.showNow(
+          'allow:$month:${entry.key}',
+          level == 100
+              ? '${entry.key} has used their allowance'
+              : '${entry.key} has used ${((spent / entry.value) * 100).floor()}% of their allowance',
+          '${inr(spent)} of ${inr(entry.value)} this month');
+    }
+  }
+
   /// Materialise any recurring occurrences whose date has arrived, up to today.
   /// Generated expenses use a deterministic id (`rec_{recurringId}_{date}`) so
   /// two devices generating the same occurrence can't create duplicates.
@@ -890,6 +1244,20 @@ class AppModel extends ChangeNotifier {
         'budgetsByMonth': budgetsByMonth,
         'totalOverrideByMonth': totalOverrideByMonth,
       }, SetOptions(merge: true));
+
+  /// Monthly limit for a tracked person; 0 removes it.
+  Future<void> setAllowance(String member, double value) {
+    if (value <= 0) {
+      allowances.remove(member);
+    } else {
+      allowances[member] = value;
+    }
+    notifyListeners();
+    // mergeFields replaces the whole map, so a removed person really goes
+    // (a plain merge would keep their old value).
+    return _familyDoc.collection('settings').doc('config').set(
+        {'allowances': allowances}, SetOptions(mergeFields: ['allowances']));
+  }
 
   Future<void> setBudget(String cat, double value) {
     _ensureMonth(currentMonth);
@@ -993,6 +1361,12 @@ class AppModel extends ChangeNotifier {
     todos = [];
     payouts = [];
     fundUses = [];
+    shopping = [];
+    events = [];
+    policies = [];
+    familyDates = [];
+    settlements = [];
+    allowances = {};
     _recurringRan = false;
     currentMonth = ym(DateTime.now());
   }
@@ -1006,8 +1380,20 @@ class AppModel extends ChangeNotifier {
 
   @override
   void dispose() {
+    _alertTimer?.cancel();
     _cancelDataSubs();
     _authSub?.cancel();
     super.dispose();
   }
+}
+
+enum UpcomingKind { bill, emi, premium, date }
+
+/// One row of the Dashboard's "Coming up" card.
+class UpcomingItem {
+  final DateTime date;
+  final String title;
+  final String detail;
+  final UpcomingKind kind;
+  const UpcomingItem(this.date, this.title, this.detail, this.kind);
 }
