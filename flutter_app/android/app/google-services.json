@@ -14,6 +14,30 @@
       },
       "oauth_client": [
         {
+          "client_id": "765758847064-0pieo4gh5qbq70r342ks8m313ufkfee4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.familyexpense.family_expense_tracker",
+            "certificate_hash": "91221e5fde371142fec3fc4dc11c31b0594c73da"
+          }
+        },
+        {
+          "client_id": "765758847064-71eeakmidgegk26o8ccban2s8o8fsefe.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.familyexpense.family_expense_tracker",
+            "certificate_hash": "6eb7d142e5fa4aa4636916f66d226bb161dc267c"
+          }
+        },
+        {
+          "client_id": "765758847064-gq0ffoqauppta03ano3t8pe4lcb0s0uh.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.familyexpense.family_expense_tracker",
+            "certificate_hash": "1c0fc21b55d2d9b40a3c6ee3b5ee8b209ecde222"
+          }
+        },
+        {
           "client_id": "765758847064-h4mo5jv29ctu3m6errbfhu0k6upv4a71.apps.googleusercontent.com",
           "client_type": 3
         }
