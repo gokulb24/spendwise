@@ -122,6 +122,7 @@ class NotificationService {
     required String title,
     required String body,
     bool asAlarm = true,
+    DateTimeComponents? repeat,
   }) async {
     if (!_ready) return false;
     // To-dos use the alarm-clock type (most reliable, but shows an alarm icon
@@ -138,6 +139,8 @@ class NotificationService {
           scheduledDate: tz.TZDateTime.from(when, tz.local),
           notificationDetails: _details,
           androidScheduleMode: mode,
+          // Set: the phone repeats it (daily/weekly/monthly/yearly) by itself.
+          matchDateTimeComponents: repeat,
           title: title,
           body: body,
         );
@@ -191,13 +194,22 @@ class NotificationService {
     } catch (_) {}
     final now = DateTime.now();
     for (final a in alerts) {
-      if (!a.when.isAfter(now)) continue;
+      // One-off alerts in the past are dropped; repeating ones always book
+      // (the phone works out the next matching day itself).
+      if (a.repeat == AlertRepeat.none && !a.when.isAfter(now)) continue;
       await _scheduleAt(
           id: _idFor(a.key),
           when: a.when,
           title: a.title,
           body: a.body,
-          asAlarm: a.asAlarm);
+          asAlarm: a.asAlarm,
+          repeat: switch (a.repeat) {
+            AlertRepeat.none => null,
+            AlertRepeat.daily => DateTimeComponents.time,
+            AlertRepeat.weekly => DateTimeComponents.dayOfWeekAndTime,
+            AlertRepeat.monthly => DateTimeComponents.dayOfMonthAndTime,
+            AlertRepeat.yearly => DateTimeComponents.dateAndTime,
+          });
     }
   }
 
@@ -230,19 +242,25 @@ class NotificationService {
   }
 }
 
+/// How a scheduled alert repeats. Repeating ones are re-armed by the phone
+/// itself, so they keep coming even if the app isn't opened.
+enum AlertRepeat { none, daily, weekly, monthly, yearly }
+
 /// One notification to schedule.
 class PlannedAlert {
   final String key; // stable id, e.g. "todo:abc" or "emi:loan1:2026-12-05"
-  final DateTime when;
+  final DateTime when; // first time; for repeats, its day/time is the pattern
   final String title;
   final String body;
   final bool asAlarm;
+  final AlertRepeat repeat;
   const PlannedAlert(
       {required this.key,
       required this.when,
       required this.title,
       required this.body,
-      this.asAlarm = false});
+      this.asAlarm = false,
+      this.repeat = AlertRepeat.none});
 }
 
 /// Which kinds of alerts this phone wants (Settings > Alerts). Stored on the

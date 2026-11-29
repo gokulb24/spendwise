@@ -112,3 +112,28 @@ String timeAgo(int ms, {DateTime? now}) {
   }
   return DateFormat(t.year == n.year ? 'd MMM' : 'd MMM yyyy').format(t);
 }
+
+/// 1st, 2nd, 3rd, 4th … 31st.
+String ordinal(int n) {
+  if (n % 100 >= 11 && n % 100 <= 13) return '${n}th';
+  return switch (n % 10) {
+    1 => '${n}st',
+    2 => '${n}nd',
+    3 => '${n}rd',
+    _ => '${n}th',
+  };
+}
+
+/// "every month on the 7th", "every Monday", "every year on 8 Jul"…
+String repeatLabel(String frequency, DateTime next, int anchorDay) {
+  final day = anchorDay > 28
+      ? 'the ${ordinal(anchorDay)} (or the last day of shorter months)'
+      : 'the ${ordinal(anchorDay)}';
+  return switch (frequency) {
+    'daily' => 'every day',
+    'weekly' => 'every ${DateFormat('EEEE').format(next)}',
+    'quarterly' => 'every 3 months on $day',
+    'yearly' => 'every year on ${DateFormat('d MMM').format(next)}',
+    _ => 'every month on $day',
+  };
+}

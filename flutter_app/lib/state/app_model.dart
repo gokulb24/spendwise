@@ -17,6 +17,7 @@ import '../models/payout.dart';
 import '../models/recurring.dart';
 import '../models/todo.dart';
 import '../services/notification_service.dart';
+import '../utils/alert_plan.dart';
 import '../utils/family_logic.dart';
 import '../utils/format.dart';
 import '../utils/insurance_import.dart';
@@ -1091,23 +1092,31 @@ class AppModel extends ChangeNotifier {
         ),
     ];
     if (AlertPrefs.bills) {
+      // Repeat every period on their own (see utils/alert_plan.dart).
       for (final r in recurring.where((r) => r.active)) {
         final d = DateTime.tryParse(r.nextDate);
         if (d == null) continue;
-        alerts.add(PlannedAlert(
-            key: 'bill:${r.id}:${r.nextDate}',
-            when: at(d.subtract(const Duration(days: 1)), 9),
-            title: '${r.desc} due tomorrow',
-            body: '${inr(r.amt)} · ${r.frequency} bill'));
+        alerts.addAll(billAlerts(
+            key: 'bill:${r.id}',
+            name: r.desc,
+            detail: '${inr(r.amt)} · ${r.frequency} bill',
+            frequency: r.frequency,
+            next: d,
+            anchorDay: r.anchorDay,
+            now: now));
       }
       for (final debt in debts) {
         final d = nextEmiDue(debt, now);
-        if (d == null) continue;
-        alerts.add(PlannedAlert(
-            key: 'emi:${debt.id}:${ymd(d)}',
-            when: at(d.subtract(const Duration(days: 1)), 9),
-            title: '${debt.name} EMI due tomorrow',
-            body: '${inr(debt.emi)} · ${fmtDay(ymd(d))}'));
+        final start = DateTime.tryParse(debt.startDate);
+        if (d == null || start == null) continue;
+        alerts.addAll(billAlerts(
+            key: 'emi:${debt.id}',
+            name: '${debt.name} EMI',
+            detail: '${inr(debt.emi)} monthly EMI',
+            frequency: 'monthly',
+            next: d,
+            anchorDay: start.day,
+            now: now));
       }
       for (final p in policies) {
         final d = DateTime.tryParse(p.nextDue);
@@ -1128,18 +1137,9 @@ class AppModel extends ChangeNotifier {
       }
     }
     if (AlertPrefs.dates) {
+      // Every year, the evening before and the morning of.
       for (final f in familyDates) {
-        final d = nextOccurrence(f, now);
-        alerts.add(PlannedAlert(
-            key: 'date:${f.id}:${ymd(d)}:eve',
-            when: at(d.subtract(const Duration(days: 1)), 19),
-            title: '${f.name} is tomorrow',
-            body: '${f.type} · ${fmtDay(ymd(d))}'));
-        alerts.add(PlannedAlert(
-            key: 'date:${f.id}:${ymd(d)}:day',
-            when: at(d, 8),
-            title: 'Today: ${f.name}',
-            body: f.type == 'Birthday' ? "Don't forget to wish them!" : f.type));
+        alerts.addAll(familyDateAlerts(f, now));
       }
     }
     await NotificationService.rescheduleAll(alerts);
@@ -1214,7 +1214,7 @@ class AppModel extends ChangeNotifier {
           'by': user?.uid,
           'at': DateTime.now().millisecondsSinceEpoch,
         });
-        next = Recurring.advance(next, r.frequency);
+        next = Recurring.advance(next, r.frequency, anchorDay: r.anchorDay);
       }
       if (next != r.nextDate) {
         await _familyDoc

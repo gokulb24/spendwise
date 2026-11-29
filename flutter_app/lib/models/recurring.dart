@@ -1,3 +1,4 @@
+import '../utils/family_logic.dart';
 import '../utils/format.dart';
 
 const List<String> kFrequencies = [
@@ -21,6 +22,13 @@ class Recurring {
   final String nextDate; // yyyy-MM-dd — next occurrence to generate
   final bool active;
 
+  /// Day of the month it was set up for (e.g. 31). Kept so a bill on the
+  /// 31st goes back to the 31st after shorter months instead of drifting.
+  /// Null on older records: the day of [nextDate] is used.
+  final int? day;
+
+  int get anchorDay => day ?? (DateTime.tryParse(nextDate)?.day ?? 1);
+
   Recurring({
     required this.id,
     required this.desc,
@@ -31,6 +39,7 @@ class Recurring {
     required this.frequency,
     required this.nextDate,
     required this.active,
+    this.day,
   });
 
   factory Recurring.fromMap(String id, Map<String, dynamic> m) => Recurring(
@@ -43,6 +52,7 @@ class Recurring {
         frequency: (m['frequency'] ?? 'monthly') as String,
         nextDate: (m['nextDate'] ?? todayIso()) as String,
         active: (m['active'] ?? true) as bool,
+        day: (m['day'] as num?)?.toInt(),
       );
 
   Map<String, dynamic> toMap() => {
@@ -54,30 +64,22 @@ class Recurring {
         'frequency': frequency,
         'nextDate': nextDate,
         'active': active,
+        if (day != null) 'day': day,
       };
 
-  /// The date after [from] (yyyy-MM-dd) for this frequency.
-  static String advance(String from, String frequency) {
+  /// The date after [from] (yyyy-MM-dd) for this frequency. Monthly,
+  /// quarterly and yearly keep [anchorDay] (default: from's day), clamped to
+  /// the month's length: 31 Jan -> 28 Feb -> 31 Mar, never 3 Mar.
+  static String advance(String from, String frequency, {int? anchorDay}) {
     final d = DateTime.parse(from);
-    late DateTime n;
-    switch (frequency) {
-      case 'daily':
-        n = d.add(const Duration(days: 1));
-        break;
-      case 'weekly':
-        n = d.add(const Duration(days: 7));
-        break;
-      case 'quarterly':
-        n = DateTime(d.year, d.month + 3, d.day);
-        break;
-      case 'yearly':
-        n = DateTime(d.year + 1, d.month, d.day);
-        break;
-      case 'monthly':
-      default:
-        n = DateTime(d.year, d.month + 1, d.day);
-        break;
-    }
+    final day = anchorDay ?? d.day;
+    final n = switch (frequency) {
+      'daily' => d.add(const Duration(days: 1)),
+      'weekly' => d.add(const Duration(days: 7)),
+      'quarterly' => addMonthsClamped(d, 3, day: day),
+      'yearly' => addMonthsClamped(d, 12, day: day),
+      _ => addMonthsClamped(d, 1, day: day), // monthly
+    };
     return ymd(n);
   }
 }
