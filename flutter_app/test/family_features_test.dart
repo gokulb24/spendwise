@@ -96,6 +96,24 @@ void main() {
     amma.dispose();
   });
 
+  test('family activity shows only the month on the Dashboard', () async {
+    final db = await _db();
+    final me = _as('u1', db);
+    await _settle();
+    await me.addExpense(_exp('Milk', 60));
+    // An old expense from two months ago, entered just now.
+    final old = DateTime(DateTime.now().year, DateTime.now().month - 2, 15);
+    await db.collection('families/fam1/expenses').add({
+      'date': ymd(old), 'desc': 'September rent', 'cat': 'Housing / Rent',
+      'mem': 'Gokul', 'amt': 15000, 'pay': 'UPI', 'by': 'u1',
+      'at': DateTime.now().millisecondsSinceEpoch + 1000,
+    });
+    await _settle();
+    me.setMonth(ym(DateTime.now()));
+    expect(me.recentActivity(5).map((e) => e.desc), ['Milk']);
+    me.dispose();
+  });
+
   test('shared shopping list: add, tick, clear', () async {
     final db = await _db();
     final me = _as('u1', db);
