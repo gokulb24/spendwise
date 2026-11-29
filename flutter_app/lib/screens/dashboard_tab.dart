@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../state/app_model.dart';
@@ -39,6 +40,10 @@ class DashboardTab extends StatelessWidget {
               sliver: SliverList.list(children: [
                 const _TodayPlanCard(),
                 const SizedBox(height: 16),
+                if (m.upcoming().isNotEmpty) ...[
+                  const _ComingUpCard(),
+                  const SizedBox(height: 16),
+                ],
                 const _HealthScoreCard(),
                 const SizedBox(height: 16),
                 const _AiCard(),
@@ -107,7 +112,9 @@ class _Header extends StatelessWidget {
               style: context.texts.headlineMedium
                   ?.copyWith(color: scheme.onSurface)),
           const SizedBox(height: 2),
-          Text(m.family?.name ?? 'Your family',
+          Text(
+              '${m.family?.name ?? 'Your family'}'
+              '${m.isViewer ? ' · View only' : ''}',
               style: context.texts.bodyLarge
                   ?.copyWith(color: scheme.onSurfaceVariant)),
           const SizedBox(height: 16),
@@ -186,6 +193,77 @@ class _TodayPlanCard extends StatelessWidget {
                     ? 'See all (${plan.length})'
                     : 'Open to-do list'),
               ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bills, EMIs, insurance premiums and family dates in the next 7 days.
+class _ComingUpCard extends StatelessWidget {
+  const _ComingUpCard();
+
+  static IconData _icon(UpcomingKind k) => switch (k) {
+        UpcomingKind.bill => Icons.receipt_outlined,
+        UpcomingKind.emi => Icons.account_balance_outlined,
+        UpcomingKind.premium => Icons.shield_outlined,
+        UpcomingKind.date => Icons.cake_outlined,
+      };
+
+  String _when(DateTime d) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final diff = d.difference(today).inDays;
+    if (diff < 0) return 'Overdue';
+    if (diff == 0) return 'Today';
+    if (diff == 1) return 'Tomorrow';
+    return DateFormat('EEE, d MMM').format(d);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<AppModel>();
+    final scheme = context.scheme;
+    final items = m.upcoming();
+    return SectionCard(
+      title: 'Coming up',
+      subtitle: 'Next 7 days',
+      child: Column(
+        children: [
+          for (final it in items.take(5))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(children: [
+                Icon(_icon(it.kind), size: 20, color: scheme.primary),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(it.title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                      Text(it.detail,
+                          style: context.texts.bodySmall
+                              ?.copyWith(color: scheme.onSurfaceVariant)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(_when(it.date),
+                    style: context.texts.labelMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: _when(it.date) == 'Overdue'
+                            ? context.semantic.negative
+                            : scheme.onSurfaceVariant)),
+              ]),
+            ),
+          if (items.length > 5)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text('+${items.length - 5} more this week',
+                  style: context.texts.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant)),
             ),
         ],
       ),

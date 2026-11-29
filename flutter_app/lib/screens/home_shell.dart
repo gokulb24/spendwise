@@ -63,7 +63,8 @@ class _HomeShellState extends State<HomeShell> {
   Widget build(BuildContext context) {
     final m = context.watch<AppModel>();
     final scheme = context.scheme;
-    final showFab = _index == 0 || _index == 1; // Dashboard & Expenses
+    // Dashboard & Expenses; not for view-only members.
+    final showFab = (_index == 0 || _index == 1) && m.canEdit;
     final initial = (m.user?.displayName?.trim().isNotEmpty ?? false)
         ? m.user!.displayName!.trim()[0].toUpperCase()
         : '?';

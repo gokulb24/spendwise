@@ -20,16 +20,21 @@ class GoalsTab extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
         children: [
-          Text('Goals',
-              style: context.texts.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            'Goals',
+            style: context.texts.headlineSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 4),
-          Text('Save towards what matters to your family.',
-              style: context.texts.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant)),
+          Text(
+            'Save towards what matters to your family.',
+            style: context.texts.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
           const SizedBox(height: 16),
-          if (m.goals.isEmpty)
-            _EmptyState(),
+          if (m.goals.isEmpty) _EmptyState(),
           if (emergency.isNotEmpty) ...[
             _sectionLabel(context, 'Emergency Fund'),
             for (final g in emergency) _GoalCard(goal: g),
@@ -41,22 +46,27 @@ class GoalsTab extends StatelessWidget {
           ],
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'goalsFab',
-        onPressed: () => showGoalEditor(context, m, null),
-        icon: const Icon(Icons.add),
-        label: const Text('New goal'),
-      ),
+      floatingActionButton: !context.watch<AppModel>().canEdit
+          ? null
+          : FloatingActionButton.extended(
+              heroTag: 'goalsFab',
+              onPressed: () => showGoalEditor(context, m, null),
+              icon: const Icon(Icons.add),
+              label: const Text('New goal'),
+            ),
     );
   }
 
   Widget _sectionLabel(BuildContext context, String t) => Padding(
-        padding: const EdgeInsets.only(bottom: 8, top: 4),
-        child: Text(t,
-            style: context.texts.titleSmall?.copyWith(
-                color: context.scheme.onSurfaceVariant,
-                fontWeight: FontWeight.w700)),
-      );
+    padding: const EdgeInsets.only(bottom: 8, top: 4),
+    child: Text(
+      t,
+      style: context.texts.titleSmall?.copyWith(
+        color: context.scheme.onSurfaceVariant,
+        fontWeight: FontWeight.w700,
+      ),
+    ),
+  );
 }
 
 class _EmptyState extends StatelessWidget {
@@ -73,16 +83,21 @@ class _EmptyState extends StatelessWidget {
         children: [
           Icon(Icons.savings_outlined, size: 44, color: scheme.primary),
           const SizedBox(height: 12),
-          Text('No goals yet',
-              style: context.texts.titleMedium
-                  ?.copyWith(fontWeight: FontWeight.w700)),
+          Text(
+            'No goals yet',
+            style: context.texts.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
           const SizedBox(height: 6),
           Text(
-              'Create a savings goal (a car, a trip, school fees) or an '
-              'emergency fund, and track your progress as a family.',
-              textAlign: TextAlign.center,
-              style: context.texts.bodyMedium
-                  ?.copyWith(color: scheme.onSurfaceVariant)),
+            'Create a savings goal (a car, a trip, school fees) or an '
+            'emergency fund, and track your progress as a family.',
+            textAlign: TextAlign.center,
+            style: context.texts.bodyMedium?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
         ],
       ),
     );
@@ -114,27 +129,35 @@ class _GoalCard extends StatelessWidget {
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
-                    color: scheme.secondaryContainer,
-                    borderRadius: BorderRadius.circular(12)),
+                  color: scheme.secondaryContainer,
+                  borderRadius: BorderRadius.circular(12),
+                ),
                 child: Icon(
-                    goal.isEmergency
-                        ? Icons.health_and_safety_outlined
-                        : Icons.flag_outlined,
-                    color: scheme.onSecondaryContainer,
-                    size: 20),
+                  goal.isEmergency
+                      ? Icons.health_and_safety_outlined
+                      : Icons.flag_outlined,
+                  color: scheme.onSecondaryContainer,
+                  size: 20,
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(goal.name,
-                        style: context.texts.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
+                    Text(
+                      goal.name,
+                      style: context.texts.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
                     if (goal.deadline != null)
-                      Text('by ${monthLabel(goal.deadline!.substring(0, 7))}',
-                          style: context.texts.bodySmall
-                              ?.copyWith(color: scheme.onSurfaceVariant)),
+                      Text(
+                        'by ${monthLabel(goal.deadline!.substring(0, 7))}',
+                        style: context.texts.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -164,18 +187,21 @@ class _GoalCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('${inr(goal.saved)} of ${inr(goal.target)}',
-                  style: context.texts.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w600)),
               Text(
-                  done
-                      ? 'Reached 🎉'
-                      : '${(goal.progress * 100).round()}%',
-                  style: context.texts.labelLarge?.copyWith(
-                      color: done
-                          ? context.semantic.positive
-                          : scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700)),
+                '${inr(goal.saved)} of ${inr(goal.target)}',
+                style: context.texts.bodyMedium?.copyWith(
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              Text(
+                done ? 'Reached 🎉' : '${(goal.progress * 100).round()}%',
+                style: context.texts.labelLarge?.copyWith(
+                  color: done
+                      ? context.semantic.positive
+                      : scheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
@@ -205,15 +231,21 @@ class _GoalCard extends StatelessWidget {
           controller: ctrl,
           keyboardType: TextInputType.number,
           autofocus: true,
-          decoration: const InputDecoration(labelText: 'Amount', prefixText: '₹ '),
+          decoration: const InputDecoration(
+            labelText: 'Amount',
+            prefixText: '₹ ',
+          ),
         ),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              onPressed: () =>
-                  Navigator.pop(c, double.tryParse(ctrl.text.trim())),
-              child: const Text('Add')),
+            onPressed: () =>
+                Navigator.pop(c, double.tryParse(ctrl.text.trim())),
+            child: const Text('Add'),
+          ),
         ],
       ),
     );
@@ -229,13 +261,16 @@ class _GoalCard extends StatelessWidget {
         title: Text('Delete "${goal.name}"?'),
         actions: [
           TextButton(
-              onPressed: () => Navigator.pop(c, false),
-              child: const Text('Cancel')),
+            onPressed: () => Navigator.pop(c, false),
+            child: const Text('Cancel'),
+          ),
           FilledButton(
-              style: FilledButton.styleFrom(
-                  backgroundColor: context.semantic.negative),
-              onPressed: () => Navigator.pop(c, true),
-              child: const Text('Delete')),
+            style: FilledButton.styleFrom(
+              backgroundColor: context.semantic.negative,
+            ),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('Delete'),
+          ),
         ],
       ),
     );
@@ -268,11 +303,13 @@ class _GoalEditorSheet extends StatefulWidget {
 class _GoalEditorSheetState extends State<_GoalEditorSheet> {
   late final _name = TextEditingController(text: widget.goal?.name ?? '');
   late final _target = TextEditingController(
-      text: widget.goal != null ? widget.goal!.target.round().toString() : '');
+    text: widget.goal != null ? widget.goal!.target.round().toString() : '',
+  );
   late final _saved = TextEditingController(
-      text: (widget.goal?.saved ?? 0) > 0
-          ? widget.goal!.saved.round().toString()
-          : '');
+    text: (widget.goal?.saved ?? 0) > 0
+        ? widget.goal!.saved.round().toString()
+        : '',
+  );
   late String _type = widget.goal?.type ?? 'savings';
   DateTime? _deadline;
 
@@ -295,20 +332,25 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
   Future<void> _save() async {
     final target = double.tryParse(_target.text.trim()) ?? 0;
     if (_name.text.trim().isEmpty || target <= 0) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Enter a name and a target greater than 0.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter a name and a target greater than 0.'),
+        ),
+      );
       return;
     }
-    await context.read<AppModel>().saveGoal(Goal(
-          id: widget.goal?.id ?? '',
-          name: _name.text.trim(),
-          type: _type,
-          target: target,
-          saved: double.tryParse(_saved.text.trim()) ?? 0,
-          deadline: _deadline != null ? ymd(_deadline!) : null,
-          // Keep the insurance-fund share when the goal is edited.
-          fundSaved: widget.goal?.fundSaved ?? 0,
-        ));
+    await context.read<AppModel>().saveGoal(
+      Goal(
+        id: widget.goal?.id ?? '',
+        name: _name.text.trim(),
+        type: _type,
+        target: target,
+        saved: double.tryParse(_saved.text.trim()) ?? 0,
+        deadline: _deadline != null ? ymd(_deadline!) : null,
+        // Keep the insurance-fund share when the goal is edited.
+        fundSaved: widget.goal?.fundSaved ?? 0,
+      ),
+    );
     if (mounted) Navigator.pop(context);
   }
 
@@ -322,49 +364,65 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(isEdit ? 'Edit goal' : 'New goal',
-                style: context.texts.titleLarge
-                    ?.copyWith(fontWeight: FontWeight.w700)),
+            Text(
+              isEdit ? 'Edit goal' : 'New goal',
+              style: context.texts.titleLarge?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+            ),
             const SizedBox(height: 16),
             SegmentedButton<String>(
               segments: const [
                 ButtonSegment(
-                    value: 'savings',
-                    icon: Icon(Icons.flag_outlined),
-                    label: Text('Savings')),
+                  value: 'savings',
+                  icon: Icon(Icons.flag_outlined),
+                  label: Text('Savings'),
+                ),
                 ButtonSegment(
-                    value: 'emergency',
-                    icon: Icon(Icons.health_and_safety_outlined),
-                    label: Text('Emergency')),
+                  value: 'emergency',
+                  icon: Icon(Icons.health_and_safety_outlined),
+                  label: Text('Emergency'),
+                ),
               ],
               selected: {_type},
               onSelectionChanged: (s) => setState(() => _type = s.first),
             ),
             const SizedBox(height: 12),
             TextField(
-                controller: _name,
-                decoration: const InputDecoration(
-                    labelText: 'Goal name', hintText: 'e.g. New car')),
+              controller: _name,
+              decoration: const InputDecoration(
+                labelText: 'Goal name',
+                hintText: 'e.g. New car',
+              ),
+            ),
             const SizedBox(height: 12),
-            Row(children: [
-              Expanded(
-                child: TextField(
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
                     controller: _target,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                        labelText: 'Target', prefixText: '₹ ', hintText: '0')),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
+                      labelText: 'Target',
+                      prefixText: '₹ ',
+                      hintText: '0',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextField(
                     controller: _saved,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                        labelText: 'Saved so far',
-                        prefixText: '₹ ',
-                        hintText: '0')),
-              ),
-            ]),
+                      labelText: 'Saved so far',
+                      prefixText: '₹ ',
+                      hintText: '0',
+                    ),
+                  ),
+                ),
+              ],
+            ),
             const SizedBox(height: 12),
             InkWell(
               onTap: () async {
@@ -378,11 +436,12 @@ class _GoalEditorSheetState extends State<_GoalEditorSheet> {
               },
               child: InputDecorator(
                 decoration: const InputDecoration(
-                    labelText: 'Target date (optional)',
-                    prefixIcon: Icon(Icons.event)),
-                child: Text(_deadline != null
-                    ? fmtDay(ymd(_deadline!))
-                    : 'No deadline'),
+                  labelText: 'Target date (optional)',
+                  prefixIcon: Icon(Icons.event),
+                ),
+                child: Text(
+                  _deadline != null ? fmtDay(ymd(_deadline!)) : 'No deadline',
+                ),
               ),
             ),
             const SizedBox(height: 20),

@@ -5,6 +5,7 @@ import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import '../widgets/budget_table.dart';
+import '../widgets/allowance_section.dart';
 import '../widgets/income_section.dart';
 
 /// Full-screen editor for the selected month's income and category budgets
@@ -36,6 +37,8 @@ class BudgetEditorScreen extends StatelessWidget {
             IncomeSection(),
             SizedBox(height: 14),
             BudgetTable(),
+            SizedBox(height: 14),
+            AllowanceSection(),
           ],
         ),
       ),

@@ -16,11 +16,15 @@ void openBudgetEditor(BuildContext context) {
           value: m, child: const BudgetEditorScreen())));
 }
 
-Widget _editButton(BuildContext context) => TextButton.icon(
-      onPressed: () => openBudgetEditor(context),
-      icon: const Icon(Icons.edit_outlined, size: 18),
-      label: const Text('Edit'),
-    );
+// Hidden for view-only members.
+Widget? _editButton(BuildContext context) =>
+    context.read<AppModel>().canEdit
+        ? TextButton.icon(
+            onPressed: () => openBudgetEditor(context),
+            icon: const Icon(Icons.edit_outlined, size: 18),
+            label: const Text('Edit'),
+          )
+        : null;
 
 /// Read-only income for the month: the total, plus who earned it.
 class IncomeSummaryCard extends StatelessWidget {
@@ -110,8 +114,10 @@ class BudgetSummaryCard extends StatelessWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final r in rows.take(_shown)) _BudgetBar(r.$1, r.$2, r.$3),
-                if (rows.length > _shown)
+                // View-only members can't open the editor, so show them all.
+                for (final r in rows.take(m.canEdit ? _shown : rows.length))
+                  _BudgetBar(r.$1, r.$2, r.$3),
+                if (m.canEdit && rows.length > _shown)
                   Align(
                     alignment: Alignment.centerLeft,
                     child: TextButton(

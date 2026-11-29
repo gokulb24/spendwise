@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../services/app_lock.dart';
 import '../services/notification_service.dart';
+import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
 
@@ -73,6 +74,20 @@ class _SettingsScreenState extends State<SettingsScreen>
             title: 'Appearance',
             subtitle: _themeLabel(mode),
             onTap: () => _open(const _AppearancePage()),
+          ),
+          _SettingsRow(
+            icon: Icons.notifications_outlined,
+            title: 'Alerts',
+            subtitle: [
+              if (AlertPrefs.bills) 'Bills',
+              if (AlertPrefs.budgets) 'Budgets',
+              if (AlertPrefs.dates) 'Family dates',
+            ].join(', ').let((s) => s.isEmpty ? 'All off' : s),
+            onTap: () async {
+              await Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const _AlertsPage()));
+              if (mounted) setState(() {});
+            },
           ),
           _SettingsRow(
             icon: Icons.lock_outline,
@@ -168,6 +183,71 @@ class _AppearancePage extends StatelessWidget {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Alerts
+
+extension _Let<T> on T {
+  R let<R>(R Function(T) f) => f(this);
+}
+
+class _AlertsPage extends StatefulWidget {
+  const _AlertsPage();
+  @override
+  State<_AlertsPage> createState() => _AlertsPageState();
+}
+
+class _AlertsPageState extends State<_AlertsPage> {
+  Future<void> _set({bool? bills, bool? budgets, bool? dates}) async {
+    await AlertPrefs.set(bills: bills, budgets: budgets, dates: dates);
+    if (mounted) setState(() {});
+    // Re-plan this phone's notifications with the new choices.
+    try {
+      if (mounted) await context.read<AppModel>().syncAlerts();
+    } catch (_) {}
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.scheme;
+    Widget tile(IconData icon, String title, String sub, bool value,
+            ValueChanged<bool> on) =>
+        SwitchListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+          secondary: Icon(icon, color: scheme.primary),
+          title: Text(title),
+          subtitle: Text(sub),
+          value: value,
+          onChanged: on,
+        );
+    return Scaffold(
+      appBar: AppBar(title: const Text('Alerts')),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          tile(Icons.receipt_long_outlined, 'Bills, EMIs & premiums',
+              'The day before a recurring bill or EMI, and a week and a day before an insurance premium',
+              AlertPrefs.bills, (v) => _set(bills: v)),
+          tile(Icons.pie_chart_outline, 'Budgets & allowances',
+              'When a category budget or a person\'s allowance reaches 80% and 100%',
+              AlertPrefs.budgets, (v) => _set(budgets: v)),
+          tile(Icons.cake_outlined, 'Birthdays & anniversaries',
+              'The evening before and the morning of each family date',
+              AlertPrefs.dates, (v) => _set(dates: v)),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
+            child: Text(
+                'These are for this phone only; each family member chooses '
+                'their own. Your to-do alerts are always on.',
+                style: context.texts.bodySmall
+                    ?.copyWith(color: scheme.onSurfaceVariant)),
+          ),
+        ],
       ),
     );
   }

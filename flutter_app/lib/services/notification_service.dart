@@ -6,7 +6,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
-import '../models/todo.dart';
 
 /// Schedules on-device reminder notifications. All calls are guarded so they
 /// safely no-op on unsupported platforms / in tests (no plugin channel).
@@ -122,10 +121,13 @@ class NotificationService {
     required DateTime when,
     required String title,
     required String body,
+    bool asAlarm = true,
   }) async {
     if (!_ready) return false;
-    const modes = [
-      AndroidScheduleMode.alarmClock,
+    // To-dos use the alarm-clock type (most reliable, but shows an alarm icon
+    // in the status bar); bill/date reminders skip it.
+    final modes = [
+      if (asAlarm) AndroidScheduleMode.alarmClock,
       AndroidScheduleMode.exactAllowWhileIdle,
       AndroidScheduleMode.inexactAllowWhileIdle,
     ];
@@ -147,29 +149,6 @@ class NotificationService {
     }
     _log('ALL MODES FAILED for id=$id');
     return false;
-  }
-
-  static Future<void> schedule(Todo r) async {
-    if (!_supported) {
-      _log('schedule skipped: not supported');
-      return;
-    }
-    await init();
-    if (!_ready) {
-      _log('schedule skipped: not ready');
-      return;
-    }
-    if (r.done) return;
-    if (r.dateTime.isBefore(DateTime.now())) {
-      _log('schedule skipped: "${r.title}" is in the past (${r.dateTime})');
-      return;
-    }
-    await _scheduleAt(
-      id: _idFor(r.id),
-      when: r.dateTime,
-      title: r.title.isEmpty ? 'To-do' : r.title,
-      body: r.note.isNotEmpty ? r.note : 'Time to do this. Tap to open your plan.',
-    );
   }
 
   /// Whether the app is currently allowed to show notifications at all.
@@ -200,17 +179,97 @@ class NotificationService {
     } catch (_) {}
   }
 
-  /// Cancel everything and re-schedule this user's open to-dos.
-  static Future<void> rescheduleAll(List<Todo> reminders) async {
+  /// Cancel everything and schedule [alerts] (to-dos, bills, EMIs, premiums,
+  /// family dates). Past ones are skipped.
+  static Future<void> rescheduleAll(List<PlannedAlert> alerts) async {
     if (!_supported) return;
-    _log('rescheduleAll called with ${reminders.length} reminder(s)');
+    _log('rescheduleAll called with ${alerts.length} alert(s)');
     await init();
     if (!_ready) return;
     try {
       await _plugin.cancelAll();
     } catch (_) {}
-    for (final r in reminders) {
-      await schedule(r);
+    final now = DateTime.now();
+    for (final a in alerts) {
+      if (!a.when.isAfter(now)) continue;
+      await _scheduleAt(
+          id: _idFor(a.key),
+          when: a.when,
+          title: a.title,
+          body: a.body,
+          asAlarm: a.asAlarm);
     }
+  }
+
+  /// Show a notification right now (budget alerts).
+  static Future<void> showNow(String key, String title, String body) async {
+    if (!_supported) return;
+    await init();
+    if (!_ready) return;
+    try {
+      await _plugin.show(
+          id: _idFor(key),
+          title: title,
+          body: body,
+          notificationDetails: _details);
+    } catch (e) {
+      _log('showNow failed: $e');
+    }
+  }
+
+  /// Budget alerts fire once per month, category and level on this phone.
+  static Future<bool> claimOnce(String key) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('alertSent:$key') ?? false) return false;
+      await prefs.setBool('alertSent:$key', true);
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+}
+
+/// One notification to schedule.
+class PlannedAlert {
+  final String key; // stable id, e.g. "todo:abc" or "emi:loan1:2026-12-05"
+  final DateTime when;
+  final String title;
+  final String body;
+  final bool asAlarm;
+  const PlannedAlert(
+      {required this.key,
+      required this.when,
+      required this.title,
+      required this.body,
+      this.asAlarm = false});
+}
+
+/// Which kinds of alerts this phone wants (Settings > Alerts). Stored on the
+/// device, so each family member chooses for themselves.
+class AlertPrefs {
+  static bool bills = true; // bills, EMIs and insurance premiums
+  static bool budgets = true; // budget and allowance alerts
+  static bool dates = true; // birthdays and anniversaries
+
+  static Future<void> load() async {
+    try {
+      final p = await SharedPreferences.getInstance();
+      bills = p.getBool('alerts.bills') ?? true;
+      budgets = p.getBool('alerts.budgets') ?? true;
+      dates = p.getBool('alerts.dates') ?? true;
+    } catch (_) {}
+  }
+
+  static Future<void> set({bool? bills, bool? budgets, bool? dates}) async {
+    if (bills != null) AlertPrefs.bills = bills;
+    if (budgets != null) AlertPrefs.budgets = budgets;
+    if (dates != null) AlertPrefs.dates = dates;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.setBool('alerts.bills', AlertPrefs.bills);
+      await p.setBool('alerts.budgets', AlertPrefs.budgets);
+      await p.setBool('alerts.dates', AlertPrefs.dates);
+    } catch (_) {}
   }
 }

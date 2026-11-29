@@ -6,7 +6,8 @@ import '../theme/app_theme.dart';
 import 'common.dart';
 import 'expense_tile.dart';
 
-/// Recent transactions card for the dashboard.
+/// Family activity on the Dashboard: the latest expenses anyone in the family
+/// added, with who added them and when ("Amma added · 2h ago").
 class ExpenseLog extends StatelessWidget {
   final int limit;
   final VoidCallback? onSeeAll;
@@ -15,28 +16,25 @@ class ExpenseLog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = context.watch<AppModel>();
-    final items = [...m.monthExpenses]
-      ..sort((a, b) {
-        final d = b.date.compareTo(a.date);
-        return d != 0 ? d : b.id.compareTo(a.id);
-      });
-    final shown = items.take(limit).toList();
+    final shown = m.recentActivity(limit);
     return SectionCard(
-      title: 'Recent Transactions',
-      trailing: (onSeeAll != null && items.length > limit)
+      title: 'Family activity',
+      subtitle: 'Latest expenses added by the family',
+      trailing: (onSeeAll != null && m.expenses.length > limit)
           ? TextButton(onPressed: onSeeAll, child: const Text('See all'))
           : null,
       child: shown.isEmpty
           ? Padding(
               padding: const EdgeInsets.symmetric(vertical: 20),
               child: Center(
-                child: Text('No expenses this month yet.',
+                child: Text('Nothing added yet.',
                     style: TextStyle(color: context.scheme.onSurfaceVariant)),
               ),
             )
           : Column(
               children: [
-                for (final e in shown) ExpenseListItem(e: e, dense: true),
+                for (final e in shown)
+                  ExpenseListItem(e: e, dense: true, activity: true),
               ],
             ),
     );
