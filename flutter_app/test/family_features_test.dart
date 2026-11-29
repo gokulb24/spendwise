@@ -196,6 +196,26 @@ void main() {
     me.dispose();
   });
 
+  test('important dates are private to whoever added them', () async {
+    final db = await _db();
+    // One saved back when dates were shared (no owner).
+    await db.collection('families/fam1/dates').doc('old').set(
+        {'name': 'Old shared', 'type': 'Birthday', 'month': 3, 'day': 4});
+    final amma = _as('u2', db);
+    final me = _as('u1', db);
+    await _settle();
+    await me.saveFamilyDate(FamilyDate(id: '', name: "Appa's birthday", month: 7, day: 8));
+    await amma.saveFamilyDate(FamilyDate(id: '', name: 'Her friend', month: 1, day: 1));
+    await _settle();
+    // The family owner (me) adopted the old one; Amma sees only hers.
+    expect(me.familyDates.map((d) => d.name).toSet(),
+        {"Appa's birthday", 'Old shared'});
+    expect(amma.familyDates.map((d) => d.name), ['Her friend']);
+    expect(me.familyDates.every((d) => d.owner == 'u1'), isTrue);
+    me.dispose();
+    amma.dispose();
+  });
+
   test('view-only member: flagged, owner can switch it', () async {
     final db = await _db(viewers: ['u2']);
     final me = _as('u1', db);
@@ -314,7 +334,7 @@ void main() {
     ));
     await tester.pumpAndSettle();
     for (final t in ['EVERYDAY', 'To-do', 'Shopping list', 'FAMILY',
-      'Settle up', 'Events', 'Family dates']) {
+      'Settle up', 'Events', 'Important dates']) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
     await tester.scrollUntilVisible(find.text('Investments'), 300);

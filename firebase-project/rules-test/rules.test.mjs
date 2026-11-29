@@ -195,6 +195,29 @@ await t('viewer can still leave the family', async () => {
 await t('editing member can still add expenses', () => assertSucceeds(
   setDoc(doc(db('mem'), 'families/F/expenses/e3'), { amount: 7 })));
 
+// ---------- dates to remember are private ----------
+const bday = (owner) => ({ owner, name: 'Appa', type: 'Birthday', month: 7, day: 8 });
+await t('member can add their own date', () => assertSucceeds(
+  setDoc(doc(db('mem'), 'families/F/dates/d1'), bday('mem'))));
+await t('cannot add a date for someone else', () => assertFails(
+  setDoc(doc(db('mem'), 'families/F/dates/d1'), bday('owner'))));
+await t('other family member cannot read my date', async () => {
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'families/F/dates/d1'), bday('mem')));
+  await assertSucceeds(getDoc(doc(db('mem'), 'families/F/dates/d1')));
+  await assertFails(getDoc(doc(db('owner'), 'families/F/dates/d1')));
+});
+await t('cannot list every date in the family', () => assertFails(
+  getDocs(collection(db('owner'), 'families/F/dates'))));
+await t('family owner can claim an old unowned date', async () => {
+  await env.withSecurityRulesDisabled((c) => setDoc(doc(c.firestore(), 'families/F/dates/old'), { name: 'Amma', month: 1, day: 2 }));
+  await assertFails(updateDoc(doc(db('mem'), 'families/F/dates/old'), { owner: 'mem' }));
+  await assertSucceeds(updateDoc(doc(db('owner'), 'families/F/dates/old'), { owner: 'owner' }));
+});
+await t('viewer can keep their own dates', async () => {
+  await makeViewer();
+  await assertSucceeds(setDoc(doc(db('mem'), 'families/F/dates/v1'), bday('mem')));
+});
+
 await env.cleanup();
 for (const [s, n] of results) console.log(`${s}  ${n}`);
 const failed = results.filter((r) => r[0] === 'FAIL').length;

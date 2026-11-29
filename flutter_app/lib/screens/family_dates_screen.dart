@@ -8,8 +8,9 @@ import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/family_logic.dart';
 
-/// Birthdays, anniversaries and other yearly family dates, soonest first.
-/// Reminds the evening before and the morning of (Settings > Alerts).
+/// Birthdays, anniversaries and other yearly dates to remember, soonest
+/// first. Private: only you see yours, and only your phone reminds you (the
+/// evening before and the morning of; Settings > Alerts).
 class FamilyDatesScreen extends StatelessWidget {
   const FamilyDatesScreen({super.key});
 
@@ -20,15 +21,14 @@ class FamilyDatesScreen extends StatelessWidget {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     return Scaffold(
-      appBar: AppBar(title: const Text('Family dates')),
-      floatingActionButton: m.canEdit
-          ? FloatingActionButton.extended(
-              heroTag: 'dateFab',
-              onPressed: () => showFamilyDateEditor(context, m, null),
-              icon: const Icon(Icons.add),
-              label: const Text('Add date'),
-            )
-          : null,
+      appBar: AppBar(title: const Text('Important dates')),
+      // Personal, so view-only members can keep their own too.
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'dateFab',
+        onPressed: () => showFamilyDateEditor(context, m, null),
+        icon: const Icon(Icons.add),
+        label: const Text('Add date'),
+      ),
       body: m.familyDates.isEmpty
           ? Center(
               child: Padding(
@@ -41,8 +41,9 @@ class FamilyDatesScreen extends StatelessWidget {
                           ?.copyWith(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 6),
                   Text(
-                      'Add family birthdays and anniversaries. Everyone gets a '
-                      'reminder the evening before and on the day.',
+                      'Add birthdays and anniversaries you want to remember. '
+                      'Only you see them, and your phone reminds you the '
+                      'evening before and on the day, every year.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: scheme.onSurfaceVariant)),
                 ]),
@@ -51,6 +52,16 @@ class FamilyDatesScreen extends StatelessWidget {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
               children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
+                  child: Row(children: [
+                    Icon(Icons.lock_outline,
+                        size: 16, color: scheme.onSurfaceVariant),
+                    const SizedBox(width: 6),
+                    Text('Only you see these',
+                        style: TextStyle(color: scheme.onSurfaceVariant)),
+                  ]),
+                ),
                 for (final f in m.familyDates)
                   Builder(builder: (context) {
                     final next = nextOccurrence(f, now);
@@ -64,9 +75,7 @@ class FamilyDatesScreen extends StatelessWidget {
                     return Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
-                        onTap: m.canEdit
-                            ? () => showFamilyDateEditor(context, m, f)
-                            : null,
+                        onTap: () => showFamilyDateEditor(context, m, f),
                         leading: CircleAvatar(
                           backgroundColor: scheme.secondaryContainer,
                           child: Icon(
@@ -125,7 +134,7 @@ Future<void> showFamilyDateEditor(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(f == null ? 'Add a family date' : 'Edit date',
+                Text(f == null ? 'Add a date to remember' : 'Edit date',
                     style: ctx.texts.titleLarge
                         ?.copyWith(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 16),

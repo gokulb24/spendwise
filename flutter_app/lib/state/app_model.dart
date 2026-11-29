@@ -449,7 +449,12 @@ class AppModel extends ChangeNotifier {
       _scheduleAlertsSoon();
     }));
 
-    _subs.add(fref.collection('dates').snapshots().listen((snap) {
+    // Dates to remember are private: load only this user's own.
+    _subs.add(fref
+        .collection('dates')
+        .where('owner', isEqualTo: user?.uid ?? '')
+        .snapshots()
+        .listen((snap) {
       familyDates =
           snap.docs.map((d) => FamilyDate.fromMap(d.id, d.data())).toList();
       final now = DateTime.now();
@@ -467,6 +472,7 @@ class AppModel extends ChangeNotifier {
       notifyListeners();
     }));
     _adoptOldReminders(fref, uid);
+    _adoptSharedDates(fref, uid);
 
     notifyListeners();
   }
@@ -1000,11 +1006,39 @@ class AppModel extends ChangeNotifier {
 
   Future<void> saveFamilyDate(FamilyDate d) {
     final col = _familyDoc.collection('dates');
-    return d.id.isEmpty ? col.add(d.toMap()) : col.doc(d.id).set(d.toMap());
+    final data = FamilyDate(
+      id: d.id,
+      owner: user?.uid ?? d.owner, // always mine
+      name: d.name,
+      type: d.type,
+      month: d.month,
+      day: d.day,
+      year: d.year,
+    ).toMap();
+    return d.id.isEmpty ? col.add(data) : col.doc(d.id).set(data);
   }
 
   Future<void> deleteFamilyDate(String id) =>
       _familyDoc.collection('dates').doc(id).delete();
+
+  /// Dates were briefly shared by the whole family. The family owner takes
+  /// any that have no owner yet, once, so nothing is lost.
+  Future<void> _adoptSharedDates(
+      DocumentReference<Map<String, dynamic>> fref, String uid) async {
+    if (uid.isEmpty) return;
+    try {
+      final fam = await fref.get();
+      if (fam.data()?['ownerUid'] != uid) return;
+      final all = await fref.collection('dates').get();
+      for (final d in all.docs) {
+        if ((d.data()['owner'] ?? '').toString().isEmpty) {
+          await d.reference.update({'owner': uid});
+        }
+      }
+    } catch (_) {
+      // Offline, or already private under the deployed rules: nothing to do.
+    }
+  }
 
   // ---- settle up -----------------------------------------------------------
 

@@ -97,6 +97,14 @@ class MoneyHubTab extends StatelessWidget {
           screen: const ShoppingScreen(),
         ),
         tile(
+          icon: Icons.cake_outlined,
+          title: 'Important dates',
+          subtitle: nextDate == null
+              ? 'Birthdays & anniversaries · only you see these'
+              : 'Next: ${nextDate.name} · only you see these',
+          screen: const FamilyDatesScreen(),
+        ),
+        tile(
           icon: Icons.repeat,
           title: 'Recurring bills',
           subtitle: '${m.recurring.length} set up · added automatically, '
@@ -120,14 +128,6 @@ class MoneyHubTab extends StatelessWidget {
               ? 'Budget a wedding, trip or festival'
               : '$openEvents ongoing · ${m.events.length} in all',
           screen: const EventsScreen(),
-        ),
-        tile(
-          icon: Icons.cake_outlined,
-          title: 'Family dates',
-          subtitle: nextDate == null
-              ? 'Birthdays and anniversaries, with reminders'
-              : 'Next: ${nextDate.name}',
-          screen: const FamilyDatesScreen(),
         ),
         heading('SAVINGS & PROTECTION'),
         tile(

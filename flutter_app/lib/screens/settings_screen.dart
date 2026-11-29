@@ -81,7 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             subtitle: [
               if (AlertPrefs.bills) 'Bills',
               if (AlertPrefs.budgets) 'Budgets',
-              if (AlertPrefs.dates) 'Family dates',
+              if (AlertPrefs.dates) 'Important dates',
             ].join(', ').let((s) => s.isEmpty ? 'All off' : s),
             onTap: () async {
               await Navigator.of(context).push(
