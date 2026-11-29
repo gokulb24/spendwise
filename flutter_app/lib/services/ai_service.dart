@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -12,15 +13,43 @@ class AiConfig {
   static const _key = 'groqApiKey';
   static const _histKey = 'aiHistory';
 
+  /// The API key lives in Android Keystore-backed encrypted storage, not in
+  /// plain SharedPreferences.
+  static const _secure = FlutterSecureStorage();
+
   static Future<String> getKey() async {
-    final stored = (await SharedPreferences.getInstance()).getString(_key) ?? '';
+    var stored = '';
+    try {
+      stored = await _secure.read(key: _key) ?? '';
+    } catch (_) {}
+    if (stored.isEmpty) stored = await _migrateFromPrefs();
     return stored.isNotEmpty ? stored : kDefaultGroqApiKey;
   }
 
-  static Future<void> setKey(String k) async =>
-      (await SharedPreferences.getInstance()).setString(_key, k.trim());
-  static Future<void> clear() async =>
-      (await SharedPreferences.getInstance()).remove(_key);
+  /// Older versions kept the key in plain SharedPreferences: move it into
+  /// secure storage once and delete the plain copy.
+  static Future<String> _migrateFromPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final old = prefs.getString(_key) ?? '';
+    if (old.isEmpty) return '';
+    try {
+      await _secure.write(key: _key, value: old);
+      await prefs.remove(_key);
+    } catch (_) {}
+    return old;
+  }
+
+  static Future<void> setKey(String k) async {
+    await _secure.write(key: _key, value: k.trim());
+    await (await SharedPreferences.getInstance()).remove(_key);
+  }
+
+  static Future<void> clear() async {
+    try {
+      await _secure.delete(key: _key);
+    } catch (_) {}
+    await (await SharedPreferences.getInstance()).remove(_key);
+  }
 
   static Future<void> saveHistory(List<Map<String, dynamic>> msgs) async =>
       (await SharedPreferences.getInstance())
@@ -229,10 +258,11 @@ String buildTrackerContext(AppModel m) {
           '${inr(i.currentValue)} (${i.returnPct >= 0 ? '+' : ''}${i.returnPct.toStringAsFixed(1)}%)');
     }
   }
-  if (m.reminders.where((r) => !r.done).isNotEmpty) {
-    b.writeln('\nPending reminders:');
-    for (final r in m.reminders.where((r) => !r.done)) {
-      b.writeln('- ${r.title} (${r.date})');
+  if (m.openTodos.isNotEmpty) {
+    b.writeln('\nMy open to-dos:');
+    for (final t in m.openTodos) {
+      b.writeln('- ${t.title} (${t.date} '
+          '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')})');
     }
   }
   return b.toString();

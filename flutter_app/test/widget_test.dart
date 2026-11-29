@@ -60,9 +60,26 @@ void main() {
       expect(fyEndYm('2026-02'), '2026-03');
     });
     test('buildMonths is newest-first and includes expense months', () {
-      final months = buildMonths('2026-07', ['2026-09']);
+      final months =
+          buildMonths('2026-07', ['2026-09'], now: DateTime(2026, 7, 15));
       expect(months.first.compareTo(months.last) >= 0, true);
       expect(months.contains('2026-09'), true);
+    });
+    test('buildMonths keeps PAST months that have expenses', () {
+      // In November, September/August expenses must stay reachable.
+      final months = buildMonths('2026-11', ['2026-09', '2026-08', 'bad'],
+          now: DateTime(2026, 11, 26));
+      expect(months, containsAll(['2026-11', '2026-09', '2026-08', '2027-03']));
+      expect(months, isNot(contains('bad')));
+      expect(months.first, '2027-03'); // newest first (FY end)
+      expect(months.last, '2026-08');
+    });
+    test('invite codes are 8 unambiguous characters and vary', () {
+      final codes = {for (var i = 0; i < 200; i++) generateInviteCode()};
+      expect(codes.length, greaterThan(195));
+      for (final c in codes) {
+        expect(c, matches(RegExp(r'^[A-HJ-NP-Z2-9]{8}$')));
+      }
     });
     test('ymStr extracts the yyyy-MM prefix', () {
       expect(ymStr('2026-07-15'), '2026-07');

@@ -5,8 +5,10 @@ import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
 import 'debts_screen.dart';
+import 'insurance_fund_screen.dart';
 import 'investments_screen.dart';
 import 'recurring_screen.dart';
+import 'todo_screen.dart';
 
 /// MoneyHub tab: groups the money-management tools (recurring, debts and
 /// investments) so they have a clear home in the bottom navigation.
@@ -50,7 +52,8 @@ class MoneyHubTab extends StatelessWidget {
             style: context.texts.headlineSmall
                 ?.copyWith(fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        Text('Your loans, recurring bills and investments in one place',
+        Text(
+            'Your bills, to-dos, loans, insurance fund and investments in one place',
             style: context.texts.bodyMedium
                 ?.copyWith(color: scheme.onSurfaceVariant)),
         const SizedBox(height: 16),
@@ -62,12 +65,32 @@ class MoneyHubTab extends StatelessWidget {
         ),
         const SizedBox(height: 10),
         tile(
+          icon: Icons.checklist_rounded,
+          title: 'To-do',
+          subtitle: m.openTodos.isEmpty
+              ? 'Plan your day, with alerts at the right time'
+              : '${m.todayPlan.length} today'
+                  '${m.overdueTodos.isNotEmpty ? ' · ${m.overdueTodos.length} overdue' : ''}'
+                  ' · ${m.openTodos.length} open',
+          screen: const TodoScreen(),
+        ),
+        const SizedBox(height: 10),
+        tile(
           icon: Icons.account_balance_outlined,
           title: 'Debt tracker',
           subtitle: m.debts.isEmpty
               ? 'Track loans, EMIs and repayments'
               : '${m.debts.where((d) => !d.isFullyPaid).length} active · ${inr(m.totalOutstanding)} outstanding',
           screen: const DebtsScreen(),
+        ),
+        const SizedBox(height: 10),
+        tile(
+          icon: Icons.health_and_safety_outlined,
+          title: 'Insurance fund',
+          subtitle: m.payouts.isEmpty
+              ? 'Track claims & settlements and where the money goes'
+              : '${inr(m.fundAvailable)} available · ${m.payouts.length} payouts',
+          screen: const InsuranceFundScreen(),
         ),
         const SizedBox(height: 10),
         tile(

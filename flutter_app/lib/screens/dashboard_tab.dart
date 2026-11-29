@@ -4,16 +4,17 @@ import 'package:provider/provider.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
-import '../widgets/budget_table.dart';
+import '../utils/pdf_report.dart';
 import '../widgets/charts.dart';
 import '../widgets/common.dart';
+import '../widgets/dashboard_summaries.dart';
 import '../widgets/expense_log.dart';
-import '../widgets/income_section.dart';
 import '../widgets/kpi_cards.dart';
 import '../widgets/member_table.dart';
 import '../widgets/month_picker.dart';
 import 'ai_assistant_screen.dart';
 import 'debts_screen.dart';
+import 'todo_screen.dart';
 
 class DashboardTab extends StatelessWidget {
   final VoidCallback? onSeeAllExpenses;
@@ -28,27 +29,38 @@ class DashboardTab extends StatelessWidget {
         final wide = c.maxWidth >= 720;
         return CustomScrollView(
           slivers: [
-            SliverToBoxAdapter(child: _Header(m: m)),
+            SliverPadding(
+              // Float the gradient header like the other cards.
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              sliver: SliverToBoxAdapter(child: _Header(m: m)),
+            ),
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
               sliver: SliverList.list(children: [
+                const _TodayPlanCard(),
+                const SizedBox(height: 16),
                 const _HealthScoreCard(),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 const _AiCard(),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
                 const KpiCards(),
                 if (m.debts.any((d) => !d.isFullyPaid)) ...[
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 16),
                   const _DebtSummaryCard(),
                 ],
-                const SizedBox(height: 14),
-                const IncomeSection(),
-                const SizedBox(height: 14),
-                _pair(wide, const CategoryChartCard(), const MemberChartCard()),
-                const SizedBox(height: 14),
-                _pair(wide, const BudgetTable(), const MemberTable()),
-                const SizedBox(height: 14),
+                const SizedBox(height: 16),
+                // Compact, read-only summaries; editing lives in the
+                // "Income & budgets" screen opened from their Edit buttons.
+                _pair(wide, const IncomeSummaryCard(), const BudgetSummaryCard()),
+                const SizedBox(height: 16),
+                if (m.summary.totalSpent > 0)
+                  _pair(wide, const CategoryChartCard(), const MemberTable())
+                else
+                  const NoSpendingCard(),
+                const SizedBox(height: 16),
                 ExpenseLog(onSeeAll: onSeeAllExpenses),
+                const SizedBox(height: 16),
+                const _MonthlyPdfCard(),
               ]),
             ),
           ],
@@ -59,7 +71,7 @@ class DashboardTab extends StatelessWidget {
 
   Widget _pair(bool wide, Widget a, Widget b) {
     if (!wide) {
-      return Column(children: [a, const SizedBox(height: 14), b]);
+      return Column(children: [a, const SizedBox(height: 16), b]);
     }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -82,40 +94,164 @@ class _Header extends StatelessWidget {
     final name = (m.user?.displayName?.trim().isNotEmpty ?? false)
         ? m.user!.displayName!.split(' ').first
         : 'there';
-    return Container(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [scheme.primary, scheme.primaryContainer],
-        ),
-        borderRadius: BorderRadius.circular(28),
-      ),
+    final pretty = name.isEmpty
+        ? name
+        : name[0].toUpperCase() + name.substring(1).toLowerCase();
+    // Minimal: plain text on the page, generous space, no coloured block.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 8, 4, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Text('Hello, $pretty',
+              style: context.texts.headlineMedium
+                  ?.copyWith(color: scheme.onSurface)),
+          const SizedBox(height: 2),
+          Text(m.family?.name ?? 'Your family',
+              style: context.texts.bodyLarge
+                  ?.copyWith(color: scheme.onSurfaceVariant)),
+          const SizedBox(height: 16),
+          const _MonthSelector(),
+        ],
+      ),
+    );
+  }
+}
+
+/// Today's plan: the next few open to-dos for today (plus anything overdue),
+/// tickable right here. "See all" opens the full To-do list.
+class _TodayPlanCard extends StatelessWidget {
+  const _TodayPlanCard();
+
+  void _openAll(BuildContext context, AppModel m) =>
+      Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ChangeNotifierProvider.value(
+              value: m, child: const TodoScreen())));
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<AppModel>();
+    final scheme = context.scheme;
+    final plan = m.todayPlan;
+    const shown = 3;
+    return SectionCard(
+      title: "Today's plan",
+      subtitle: plan.isEmpty
+          ? 'Nothing planned yet'
+          : '${plan.length} left${m.overdueTodos.isNotEmpty ? ' · ${m.overdueTodos.length} overdue' : ''}',
+      trailing: TextButton.icon(
+        onPressed: () => showTodoEditor(context, m, null),
+        icon: const Icon(Icons.add, size: 18),
+        label: const Text('Add'),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (plan.isEmpty)
+            Text('Add what you need to do today and get an alert on time.',
+                style: TextStyle(color: scheme.onSurfaceVariant))
+          else
+            for (final t in plan.take(shown))
+              InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => showTodoEditor(context, m, t),
+                child: Row(children: [
+                  Checkbox(
+                    value: t.done,
+                    onChanged: (v) => m.setTodoDone(t.id, v ?? false),
+                  ),
+                  Expanded(
+                    child: Text(t.title,
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                      t.isOverdue && t.date != todayIso()
+                          ? 'Overdue'
+                          : TimeOfDay(hour: t.hour, minute: t.minute)
+                              .format(context),
+                      style: context.texts.bodySmall?.copyWith(
+                          color: t.isOverdue
+                              ? context.semantic.negative
+                              : scheme.onSurfaceVariant)),
+                  const SizedBox(width: 4),
+                ]),
+              ),
+          if (m.todos.isNotEmpty)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
+                onPressed: () => _openAll(context, m),
+                child: Text(plan.length > shown
+                    ? 'See all (${plan.length})'
+                    : 'Open to-do list'),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Download / share the monthly PDF (summary, budgets vs actual, spending by
+/// member and the full expense log) for the month picked above.
+class _MonthlyPdfCard extends StatelessWidget {
+  const _MonthlyPdfCard();
+
+  Future<void> _download(BuildContext context) async {
+    final m = context.read<AppModel>();
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await shareMonthlyReport(
+        month: m.currentMonth,
+        members: m.members,
+        monthExpenses: m.monthExpenses,
+        budgets: m.currentBudgets,
+        summary: m.summary,
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+          SnackBar(content: Text('Could not create the PDF. $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final m = context.watch<AppModel>();
+    final scheme = context.scheme;
+    return Card(
+      child: InkWell(
+        onTap: () => _download(context),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
             children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(14)),
+                child: Icon(Icons.picture_as_pdf_outlined,
+                    color: scheme.primary, size: 22),
+              ),
+              const SizedBox(width: 16),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Hello, $name 👋',
-                        style: context.texts.titleLarge?.copyWith(
-                            color: scheme.onPrimary,
-                            fontWeight: FontWeight.w700)),
-                    Text(m.family?.name ?? 'Your family',
-                        style: context.texts.bodyMedium?.copyWith(
-                            color: scheme.onPrimary.withValues(alpha: 0.85))),
+                    Text('Monthly report', style: context.texts.titleMedium),
+                    const SizedBox(height: 2),
+                    Text('Download a PDF for ${monthLabel(m.currentMonth)}',
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant)),
                   ],
                 ),
               ),
+              Icon(Icons.download_outlined, color: scheme.onSurfaceVariant),
             ],
           ),
-          const SizedBox(height: 14),
-          const _MonthSelector(),
-        ],
+        ),
       ),
     );
   }
@@ -127,46 +263,38 @@ class _AiCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = context.read<AppModel>();
     final scheme = context.scheme;
-    return Material(
-      borderRadius: BorderRadius.circular(20),
-      clipBehavior: Clip.antiAlias,
+    return Card(
       child: InkWell(
         onTap: () => Navigator.of(context).push(MaterialPageRoute(
             builder: (_) => ChangeNotifierProvider.value(
                 value: m, child: const AiAssistantScreen()))),
-        child: Ink(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [scheme.tertiaryContainer, scheme.primaryContainer],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Icon(Icons.auto_awesome,
-                    color: scheme.onPrimaryContainer, size: 26),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('AI Assistant',
-                          style: context.texts.titleMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onPrimaryContainer)),
-                      Text('Summarise this month or ask about your money',
-                          style: context.texts.bodySmall?.copyWith(
-                              color: scheme.onPrimaryContainer
-                                  .withValues(alpha: 0.9))),
-                    ],
-                  ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                    color: scheme.secondaryContainer,
+                    borderRadius: BorderRadius.circular(14)),
+                child: Icon(Icons.auto_awesome, color: scheme.primary, size: 22),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('AI Assistant', style: context.texts.titleMedium),
+                    const SizedBox(height: 2),
+                    Text('Summarise this month or ask about your money',
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                  ],
                 ),
-                Icon(Icons.chevron_right, color: scheme.onPrimaryContainer),
-              ],
-            ),
+              ),
+              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+            ],
           ),
         ),
       ),
@@ -235,26 +363,30 @@ class _MonthSelector extends StatelessWidget {
     final m = context.watch<AppModel>();
     final scheme = context.scheme;
     return Material(
-      color: scheme.onPrimary.withValues(alpha: 0.16),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
         onTap: () async {
           final picked = await showMonthPicker(context, m.currentMonth);
           if (picked != null) m.setMonth(picked);
         },
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
           child: Row(
             children: [
-              Icon(Icons.calendar_month, size: 20, color: scheme.onPrimary),
-              const SizedBox(width: 10),
+              Icon(Icons.calendar_month_outlined,
+                  size: 20, color: scheme.primary),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(monthLabel(m.currentMonth),
                     style: context.texts.titleMedium
-                        ?.copyWith(color: scheme.onPrimary)),
+                        ?.copyWith(color: scheme.onSurface)),
               ),
-              Icon(Icons.expand_more, color: scheme.onPrimary),
+              Icon(Icons.expand_more, color: scheme.onSurfaceVariant),
             ],
           ),
         ),

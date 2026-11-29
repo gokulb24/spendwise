@@ -1,35 +1,185 @@
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
 
 import '../services/app_lock.dart';
 import '../services/notification_service.dart';
 import '../theme/app_theme.dart';
 import '../theme/theme_controller.dart';
-import '../widgets/common.dart';
 
-/// App-wide settings: appearance, app lock, notifications and about.
-/// Opened from the Profile tab.
+/// App-wide settings, laid out like Android's own Settings: one row per
+/// section showing its current value, each opening its own page.
+/// Opened from the gear in the top bar.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
-  bool? _notifOn; // null = still checking
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
+  /// Notifications only get a row when they're blocked. The app asks for
+  /// permission on first launch, but once someone taps "Don't allow" Android
+  /// stops asking, so this row is the way back.
+  bool _notifBlocked = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _refreshNotif();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  // Coming back from the phone's notification settings: re-check.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshNotif();
   }
 
   Future<void> _refreshNotif() async {
     final on = await NotificationService.areEnabled();
-    if (mounted) setState(() => _notifOn = on);
+    if (mounted) setState(() => _notifBlocked = !on);
   }
 
-  Future<void> _toggleLock(bool value) async {
+  void _open(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+
+  @override
+  Widget build(BuildContext context) {
+    final mode = context.watch<ThemeController>().mode;
+    final lockOn = context.watch<AppLock>().enabled;
+    final sem = context.semantic;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Settings')),
+      body: ListView(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        children: [
+          if (_notifBlocked)
+            _SettingsRow(
+              icon: Icons.notifications_off_outlined,
+              iconColor: sem.negative,
+              title: 'Notifications are off',
+              subtitle: 'Reminders can\'t alert you. Tap to turn them on.',
+              onTap: NotificationService.openNotificationSettings,
+            ),
+          _SettingsRow(
+            icon: Icons.palette_outlined,
+            title: 'Appearance',
+            subtitle: _themeLabel(mode),
+            onTap: () => _open(const _AppearancePage()),
+          ),
+          _SettingsRow(
+            icon: Icons.lock_outline,
+            title: 'Security',
+            subtitle: lockOn ? 'App lock on' : 'App lock off',
+            onTap: () => _open(const _SecurityPage()),
+          ),
+          FutureBuilder<PackageInfo>(
+            future: PackageInfo.fromPlatform(),
+            builder: (context, snap) => _SettingsRow(
+              icon: Icons.info_outline,
+              title: 'About',
+              subtitle: snap.hasData
+                  ? 'SpendWise ${snap.data!.version}'
+                  : 'SpendWise',
+              onTap: () => _open(const _AboutPage()),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+String _themeLabel(ThemeMode m) => switch (m) {
+      ThemeMode.system => 'Auto (follows your phone)',
+      ThemeMode.light => 'Light',
+      ThemeMode.dark => 'Dark',
+    };
+
+class _SettingsRow extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _SettingsRow({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.scheme;
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+      leading: Icon(icon, color: iconColor ?? scheme.primary),
+      title: Text(title, style: context.texts.titleMedium),
+      subtitle: Text(subtitle,
+          style: context.texts.bodyMedium
+              ?.copyWith(color: scheme.onSurfaceVariant)),
+      onTap: onTap,
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Appearance
+
+class _AppearancePage extends StatelessWidget {
+  const _AppearancePage();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = context.watch<ThemeController>();
+    const options = [
+      (ThemeMode.system, Icons.brightness_auto_outlined, 'Auto',
+        'Light or dark, following your phone\'s setting'),
+      (ThemeMode.light, Icons.light_mode_outlined, 'Light', 'Always light'),
+      (ThemeMode.dark, Icons.dark_mode_outlined, 'Dark', 'Always dark'),
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('Appearance')),
+      body: RadioGroup<ThemeMode>(
+        groupValue: theme.mode,
+        onChanged: (v) {
+          if (v != null) theme.setMode(v);
+        },
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          children: [
+            for (final (mode, icon, label, hint) in options)
+              RadioListTile<ThemeMode>(
+                value: mode,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                secondary: Icon(icon),
+                title: Text(label),
+                subtitle: Text(hint),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Security
+
+class _SecurityPage extends StatelessWidget {
+  const _SecurityPage();
+
+  Future<void> _toggleLock(BuildContext context, bool value) async {
     final lock = context.read<AppLock>();
     final messenger = ScaffoldMessenger.of(context);
     if (value) {
@@ -48,8 +198,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             content: Text('Couldn\'t verify — app lock left off.')));
       } else {
         messenger.showSnackBar(const SnackBar(
-            content:
-                Text('App lock on. You\'ll unlock each time you open the app.')));
+            content: Text(
+                'App lock on. You\'ll unlock each time you open the app.')));
       }
     } else {
       await lock.setEnabled(false);
@@ -58,117 +208,93 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = context.watch<ThemeController>();
     final scheme = context.scheme;
     return Scaffold(
-      appBar: AppBar(title: const Text('Settings')),
+      appBar: AppBar(title: const Text('Security')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          // ---- Appearance ----------------------------------------------------
-          SectionCard(
-            title: 'Appearance',
-            child: SegmentedButton<ThemeMode>(
-              segments: const [
-                ButtonSegment(
-                    value: ThemeMode.system,
-                    icon: Icon(Icons.brightness_auto),
-                    label: Text('Auto')),
-                ButtonSegment(
-                    value: ThemeMode.light,
-                    icon: Icon(Icons.light_mode),
-                    label: Text('Light')),
-                ButtonSegment(
-                    value: ThemeMode.dark,
-                    icon: Icon(Icons.dark_mode),
-                    label: Text('Dark')),
-              ],
-              selected: {theme.mode},
-              onSelectionChanged: (s) => theme.setMode(s.first),
-            ),
-          ),
-          const SizedBox(height: 14),
-          // ---- Security ------------------------------------------------------
-          SectionCard(
-            title: 'Security',
-            child: SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              secondary: Icon(Icons.fingerprint, color: scheme.primary),
-              title: const Text('App lock'),
-              subtitle: Text('Require fingerprint or PIN to open the app',
-                  style: context.texts.bodySmall
-                      ?.copyWith(color: scheme.onSurfaceVariant)),
-              value: context.watch<AppLock>().enabled,
-              onChanged: (v) => _toggleLock(v),
-            ),
-          ),
-          const SizedBox(height: 14),
-          // ---- Notifications -------------------------------------------------
-          SectionCard(
-            title: 'Notifications',
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                        _notifOn == false
-                            ? Icons.notifications_off_outlined
-                            : Icons.notifications_active_outlined,
-                        color: _notifOn == false
-                            ? context.semantic.negative
-                            : scheme.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                          _notifOn == null
-                              ? 'Checking…'
-                              : _notifOn!
-                                  ? 'On — your reminders can alert you.'
-                                  : 'Blocked — turn on to get reminder alerts.',
-                          style: context.texts.bodyMedium),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    await NotificationService.openNotificationSettings();
-                    await _refreshNotif();
-                  },
-                  icon: const Icon(Icons.tune, size: 18),
-                  label: const Text('System notification settings'),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          // ---- About ---------------------------------------------------------
-          SectionCard(
-            title: 'About',
-            child: Row(
-              children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(11),
-                  child: Image.asset('assets/logo.png',
-                      width: 44, height: 44, fit: BoxFit.cover),
-                ),
-                const SizedBox(width: 12),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('SpendWise',
-                        style: context.texts.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700)),
-                    Text('Version 1.0.0',
-                        style: context.texts.bodySmall
-                            ?.copyWith(color: scheme.onSurfaceVariant)),
-                  ],
-                ),
-              ],
-            ),
+          SwitchListTile(
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            secondary: Icon(Icons.fingerprint, color: scheme.primary),
+            title: const Text('App lock'),
+            subtitle: const Text(
+                'Ask for your fingerprint or phone PIN each time SpendWise '
+                'opens'),
+            value: context.watch<AppLock>().enabled,
+            onChanged: (v) => _toggleLock(context, v),
           ),
         ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// About
+
+class _AboutPage extends StatelessWidget {
+  const _AboutPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = context.scheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('About')),
+      body: FutureBuilder<PackageInfo>(
+        future: PackageInfo.fromPlatform(),
+        builder: (context, snap) {
+          final version = snap.data?.version ?? '…';
+          return ListView(
+            padding: const EdgeInsets.symmetric(vertical: 24),
+            children: [
+              Center(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(22),
+                  child: Image.asset('assets/logo.png',
+                      width: 88, height: 88, fit: BoxFit.cover),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Center(
+                child: Text('SpendWise',
+                    style: context.texts.headlineSmall
+                        ?.copyWith(fontWeight: FontWeight.w700)),
+              ),
+              Center(
+                child: Text('Version $version',
+                    style: context.texts.bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant)),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 32),
+                child: Text(
+                    'Track your family\'s spending, budgets, goals, loans '
+                    'and insurance fund together.',
+                    textAlign: TextAlign.center,
+                    style: context.texts.bodyMedium
+                        ?.copyWith(color: scheme.onSurfaceVariant)),
+              ),
+              const SizedBox(height: 24),
+              const Divider(height: 1),
+              ListTile(
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+                leading: Icon(Icons.description_outlined,
+                    color: scheme.primary),
+                title: const Text('Open-source licences'),
+                subtitle: const Text('Software and fonts SpendWise uses'),
+                onTap: () => showLicensePage(
+                  context: context,
+                  applicationName: 'SpendWise',
+                  applicationVersion: version,
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

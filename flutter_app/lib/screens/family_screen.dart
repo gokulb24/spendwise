@@ -158,7 +158,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
                     textCapitalization: TextCapitalization.characters,
                     decoration: const InputDecoration(
                         labelText: 'Invite code',
-                        hintText: '6-character code')),
+                        hintText: 'Code from the family owner')),
                 const SizedBox(height: 12),
                 FilledButton.tonal(
                   onPressed: _busy ? null : _join,

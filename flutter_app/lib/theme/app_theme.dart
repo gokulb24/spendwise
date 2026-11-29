@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
 
-/// Brand seed — a calm finance teal/blue. Material 3 derives the whole scheme
-/// from this when the device has no dynamic color.
-const Color kBrandSeed = Color(0xFF2E6F95);
+import 'aurora.dart';
+
+export 'aurora.dart';
+
+/// Fallback brand seed (a deep sapphire) used when the phone doesn't provide
+/// Material You dynamic colours.
+const Color kBrandSeed = Color(0xFF34558B);
 
 /// Semantic colors (income/expense/warning) that adapt to light & dark.
 /// Exposed as a [ThemeExtension] so widgets read them from the active theme.
@@ -24,22 +28,24 @@ class AppSemantic extends ThemeExtension<AppSemantic> {
     required this.warningContainer,
   });
 
+  // Calm, premium money colours (muted, not neon). Dark containers are
+  // translucent tints so they sit naturally on glass.
   static const light = AppSemantic(
-    positive: Color(0xFF2E7D32),
-    negative: Color(0xFFC62828),
-    warning: Color(0xFF9A6B00),
-    positiveContainer: Color(0xFFE6F4EA),
-    negativeContainer: Color(0xFFFDE2E1),
-    warningContainer: Color(0xFFFDF3D6),
+    positive: Color(0xFF1E7B4F),
+    negative: Color(0xFFB3261E),
+    warning: Color(0xFF8A6100),
+    positiveContainer: Color(0xFFE3F2EA),
+    negativeContainer: Color(0xFFF9DEDC),
+    warningContainer: Color(0xFFFBF0D2),
   );
 
   static const dark = AppSemantic(
-    positive: Color(0xFF7CD98A),
-    negative: Color(0xFFFF8A80),
-    warning: Color(0xFFFFCA5F),
-    positiveContainer: Color(0xFF17361E),
-    negativeContainer: Color(0xFF3A1513),
-    warningContainer: Color(0xFF3A2E10),
+    positive: Color(0xFF8FD4AE),
+    negative: Color(0xFFF2A49C),
+    warning: Color(0xFFE8C77A),
+    positiveContainer: Color(0x1F8FD4AE),
+    negativeContainer: Color(0x1FF2A49C),
+    warningContainer: Color(0x1FE8C77A),
   );
 
   @override
@@ -82,34 +88,64 @@ extension AppThemeX on BuildContext {
       Theme.of(this).extension<AppSemantic>() ?? AppSemantic.light;
 }
 
-ThemeData buildAppTheme(ColorScheme scheme) {
+ThemeData buildAppTheme(ColorScheme base) {
+  final scheme = PremiumTheme.glassify(base);
   final isDark = scheme.brightness == Brightness.dark;
+  final gloss = AppGloss.from(scheme);
+  // Opaque colour for anything that floats over a scrim (sheets, dialogs,
+  // menus) — glass there would be unreadable.
+  final solid = scheme.surfaceContainerHigh;
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
-    extensions: [isDark ? AppSemantic.dark : AppSemantic.light],
+    canvasColor: solid,
+    extensions: [isDark ? AppSemantic.dark : AppSemantic.light, gloss],
     splashFactory: InkSparkle.splashFactory,
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: AuroraPageTransitionsBuilder(),
+      TargetPlatform.iOS: AuroraPageTransitionsBuilder(),
+      TargetPlatform.macOS: AuroraPageTransitionsBuilder(),
+      TargetPlatform.linux: AuroraPageTransitionsBuilder(),
+      TargetPlatform.windows: AuroraPageTransitionsBuilder(),
+      TargetPlatform.fuchsia: AuroraPageTransitionsBuilder(),
+    }),
+    // Light: white cards with a very soft shadow. Dark: charcoal cards with
+    // a hairline edge.
     cardTheme: CardThemeData(
-      elevation: 0,
+      elevation: isDark ? 0 : 1,
+      shadowColor: Colors.black.withValues(alpha: 0.35),
+      surfaceTintColor: Colors.transparent,
       color: scheme.surfaceContainerLow,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: gloss.glassBorder),
+      ),
       margin: EdgeInsets.zero,
     ),
     appBarTheme: AppBarTheme(
-      backgroundColor: scheme.surface,
+      backgroundColor: Colors.transparent,
+      surfaceTintColor: Colors.transparent,
       foregroundColor: scheme.onSurface,
       elevation: 0,
-      scrolledUnderElevation: 2,
+      scrolledUnderElevation: 0,
       centerTitle: false,
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: scheme.surfaceContainer,
+      shadowColor: Colors.black.withValues(alpha: 0.2),
+      surfaceTintColor: Colors.transparent,
       indicatorColor: scheme.secondaryContainer,
-      elevation: 3,
+      elevation: 0,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       height: 72,
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      elevation: 4,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
@@ -123,13 +159,14 @@ ThemeData buildAppTheme(ColorScheme scheme) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(64, 50),
+        side: BorderSide(color: scheme.outline),
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+      fillColor: isDark ? const Color(0xFF141416) : const Color(0xFFF4F4F6),
       isDense: true,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -149,21 +186,50 @@ ThemeData buildAppTheme(ColorScheme scheme) {
     chipTheme: ChipThemeData(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       side: BorderSide(color: scheme.outlineVariant),
+      backgroundColor: scheme.surfaceContainerLow,
     ),
     dialogTheme: DialogThemeData(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+      backgroundColor: solid,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(28),
+        side: BorderSide(color: gloss.glassBorder),
+      ),
     ),
-    bottomSheetTheme: const BottomSheetThemeData(
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: solid,
+      modalBackgroundColor: solid,
+      surfaceTintColor: Colors.transparent,
       showDragHandle: true,
       clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
+      shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
     ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: solid,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    datePickerTheme: DatePickerThemeData(
+      backgroundColor: solid,
+      surfaceTintColor: Colors.transparent,
+    ),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      menuStyle: MenuStyle(backgroundColor: WidgetStatePropertyAll(solid)),
+    ),
+    menuTheme: MenuThemeData(
+      style: MenuStyle(backgroundColor: WidgetStatePropertyAll(solid)),
+    ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
     ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      linearTrackColor: scheme.surfaceContainerHighest,
+      circularTrackColor: scheme.surfaceContainerHighest,
+    ),
+    textTheme: _minimalText(ThemeData(brightness: scheme.brightness).textTheme),
     dividerTheme: DividerThemeData(
       color: scheme.outlineVariant,
       space: 1,
@@ -171,3 +237,13 @@ ThemeData buildAppTheme(ColorScheme scheme) {
     ),
   );
 }
+
+/// Slightly bolder headings and larger, tighter numbers for a premium feel.
+TextTheme _minimalText(TextTheme t) => t.copyWith(
+      headlineMedium: t.headlineMedium
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5),
+      headlineSmall: t.headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
+      titleLarge: t.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+      titleMedium: t.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+    );

@@ -16,7 +16,7 @@ publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 # https://developer.apple.com/library/archive/documentation/General/Reference/InfoPlistKeyReference/Articles/CoreFoundationKeys.html
 # In Windows, build-name is used as the major, minor, and patch parts
 # of the product and file versions while build-number is used as the build suffix.
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: ^3.12.2
@@ -51,6 +51,9 @@ dependencies:
   http: ^1.6.0
   app_settings: ^7.0.0
   local_auth: ^3.0.1
+  file_picker: ^13.4.1
+  flutter_secure_storage: ^11.2.0
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:
@@ -79,6 +82,7 @@ flutter:
 
   assets:
     - assets/logo.png
+    - assets/fonts/GrandHotel-OFL.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:
@@ -96,6 +100,12 @@ flutter:
   # "family" key with the font family name, and a "fonts" key with a
   # list giving the asset and other descriptors for the font. For
   # example:
+  fonts:
+    # Brand title on the home screen (SIL OFL, see assets/fonts).
+    - family: GrandHotel
+      fonts:
+        - asset: assets/fonts/GrandHotel-Regular.ttf
+
   # fonts:
   #   - family: Schyler
   #     fonts:
@@ -114,10 +124,10 @@ flutter:
 flutter_launcher_icons:
   android: true
   ios: false
-  image_path: "assets/logo.png"
+  image_path: "assets/app_icon.png"
   min_sdk_android: 23
   # Adaptive icon (Android 8+): show the full artwork (dark bg) as the layer,
   # masked to the launcher's icon shape. Transparent foreground = no floating tile.
-  adaptive_icon_background: "assets/logo.png"
+  adaptive_icon_background: "assets/app_icon.png"
   adaptive_icon_foreground: "assets/logo_transparent.png"
   remove_alpha_ios: false

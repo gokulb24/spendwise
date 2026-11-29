@@ -5,8 +5,6 @@ import 'package:provider/provider.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
-import 'reminders_screen.dart';
-import 'settings_screen.dart';
 
 class ProfileTab extends StatefulWidget {
   const ProfileTab({super.key});
@@ -48,30 +46,55 @@ class _ProfileTabState extends State<ProfileTab> {
     if (mounted) setState(() => _editing = false);
   }
 
-  /// A tappable navigation row used for Money tools / Settings / Reminders.
-  Widget _navCard(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    final scheme = context.scheme;
-    return Card(
-      color: scheme.surfaceContainerLow,
-      child: ListTile(
-        leading: CircleAvatar(
-          backgroundColor: scheme.secondaryContainer,
-          child: Icon(icon, color: scheme.onSecondaryContainer),
-        ),
+  Future<bool> _confirm(String title, String body, String action) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
         title: Text(title),
-        subtitle: Text(subtitle,
-            style: context.texts.bodySmall
-                ?.copyWith(color: scheme.onSurfaceVariant)),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: onTap,
+        content: Text(body),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true), child: Text(action)),
+        ],
       ),
     );
+    return ok ?? false;
+  }
+
+  Future<void> _newCode(AppModel m) async {
+    final ok = await _confirm(
+        'Make a new invite code?',
+        'The current code will stop working. Anyone who already joined keeps '
+            'access. Share the new code with people you still want to invite.',
+        'New code');
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final code = await m.regenerateInviteCode();
+      messenger.showSnackBar(SnackBar(content: Text('New invite code: $code')));
+    } catch (e) {
+      messenger
+          .showSnackBar(SnackBar(content: Text('Could not change code. $e')));
+    }
+  }
+
+  Future<void> _removeAccess(AppModel m, String uid, String label) async {
+    final ok = await _confirm(
+        'Remove $label?',
+        '$label will lose access to this family\'s data on all their devices. '
+            'To stop them rejoining, also make a new invite code.',
+        'Remove');
+    if (!ok || !mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await m.removeAccess(uid);
+      messenger.showSnackBar(SnackBar(content: Text('$label removed')));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Could not remove. $e')));
+    }
   }
 
   @override
@@ -95,6 +118,13 @@ class _ProfileTabState extends State<ProfileTab> {
                 CircleAvatar(
                   radius: 26,
                   backgroundColor: scheme.primaryContainer,
+                  foregroundImage: m.user?.photoURL == null
+                      ? null
+                      : NetworkImage(m.user!.photoURL!),
+                  // Offline or a broken link: just show the initial.
+                  onForegroundImageError: m.user?.photoURL == null
+                      ? null
+                      : (_, _) {},
                   child: Text(initial,
                       style: context.texts.titleLarge?.copyWith(
                           color: scheme.onPrimaryContainer,
@@ -196,11 +226,48 @@ class _ProfileTabState extends State<ProfileTab> {
                         ),
                       ],
                     ),
+                    if (m.isOwner)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: () => _newCode(m),
+                          icon: const Icon(Icons.refresh, size: 18),
+                          label: const Text('Make a new code'),
+                        ),
+                      ),
                     const SizedBox(height: 12),
-                    Text('Members',
+                    Text('People with access',
                         style: context.texts.labelSmall
                             ?.copyWith(color: scheme.onSurfaceVariant)),
-                    const SizedBox(height: 6),
+                    for (final e in m.accessList.entries)
+                      ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.person_outline),
+                        title: Text(e.value),
+                        subtitle: e.key == m.family?.ownerUid
+                            ? const Text('Owner')
+                            : (e.key == m.user?.uid ? const Text('You') : null),
+                        trailing: m.isOwner && e.key != m.user?.uid
+                            ? IconButton(
+                                tooltip: 'Remove access',
+                                icon: Icon(Icons.person_remove_outlined,
+                                    color: scheme.error),
+                                onPressed: () =>
+                                    _removeAccess(m, e.key, e.value),
+                              )
+                            : null,
+                      ),
+                    const SizedBox(height: 12),
+                    Text('Tracked people',
+                        style: context.texts.labelSmall
+                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                    Text(
+                        'Whose spending and income you track. They don\'t '
+                        'need the app; tap the pencil above to edit.',
+                        style: context.texts.bodySmall
+                            ?.copyWith(color: scheme.onSurfaceVariant)),
+                    const SizedBox(height: 8),
                     Wrap(
                       spacing: 8,
                       runSpacing: 8,
@@ -219,29 +286,6 @@ class _ProfileTabState extends State<ProfileTab> {
                     ),
                   ],
                 ),
-        ),
-        const SizedBox(height: 14),
-        // settings
-        _navCard(
-          context,
-          icon: Icons.settings_outlined,
-          title: 'Settings',
-          subtitle: 'Appearance, app lock, notifications',
-          onTap: () => Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => const SettingsScreen())),
-        ),
-        const SizedBox(height: 10),
-        // reminders (kept separate, below settings)
-        _navCard(
-          context,
-          icon: Icons.notifications_active_outlined,
-          title: 'Reminders',
-          subtitle: m.pendingReminders.isEmpty
-              ? 'Get notified — "buy this today" etc.'
-              : '${m.pendingReminders.length} pending${m.overdueReminders.isNotEmpty ? ' · ${m.overdueReminders.length} overdue' : ''}',
-          onTap: () => Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => ChangeNotifierProvider.value(
-                  value: m, child: const RemindersScreen()))),
         ),
         const SizedBox(height: 14),
         FilledButton.tonalIcon(
@@ -270,13 +314,14 @@ class _ProfileTabState extends State<ProfileTab> {
       );
 }
 
-/// Full-screen Profile, pushed from the top-bar avatar.
+/// Account & family screen, opened from the top-bar avatar. App settings
+/// have their own button in the top bar.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: AppBar(title: const Text('Account & family')),
       body: const ProfileTab(),
     );
   }

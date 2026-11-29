@@ -37,7 +37,6 @@ class InvestmentsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = context.watch<AppModel>();
-    final scheme = context.scheme;
     final sem = context.semantic;
     final gain = m.totalReturns >= 0;
     return Scaffold(
@@ -54,8 +53,15 @@ class InvestmentsScreen extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: BoxDecoration(
+              boxShadow: [
+                BoxShadow(
+                  color: context.gloss.heroShadow,
+                  blurRadius: 28,
+                  offset: const Offset(0, 12),
+                ),
+              ],
               gradient: LinearGradient(
-                colors: [scheme.primary, scheme.primaryContainer],
+                colors: context.gloss.heroColors,
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
@@ -66,13 +72,13 @@ class InvestmentsScreen extends StatelessWidget {
               children: [
                 Text('PORTFOLIO VALUE',
                     style: context.texts.labelSmall?.copyWith(
-                        color: scheme.onPrimary.withValues(alpha: 0.9),
+                        color: context.gloss.onHero.withValues(alpha: 0.9),
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.5)),
                 const SizedBox(height: 6),
                 Text(inr(m.totalPortfolioValue),
                     style: context.texts.headlineMedium?.copyWith(
-                        color: scheme.onPrimary, fontWeight: FontWeight.w800)),
+                        color: context.gloss.onHero, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
                 Row(
                   children: [
@@ -100,12 +106,12 @@ class InvestmentsScreen extends StatelessWidget {
   Widget _pill(BuildContext context, String text, {Color? color}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: context.scheme.onPrimary.withValues(alpha: 0.16),
+          color: context.gloss.onHero.withValues(alpha: 0.16),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Text(text,
             style: context.texts.labelMedium?.copyWith(
-                color: color ?? context.scheme.onPrimary,
+                color: color ?? context.gloss.onHero,
                 fontWeight: FontWeight.w700)),
       );
 

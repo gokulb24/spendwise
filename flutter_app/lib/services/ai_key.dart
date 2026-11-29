@@ -1,9 +1,12 @@
-// Baked-in default Groq API key so the AI assistant works out of the box for
-// the whole family without anyone pasting a key.
+// Default Groq API key for the AI assistant, supplied at BUILD time so it is
+// never committed to the repository:
 //
-// SECURITY NOTE: this key ships inside the app, so anyone who obtains the APK
-// could extract and use it (spending your Groq free quota). That's an accepted
-// trade-off for a privately shared family app. If it is ever misused, just
-// regenerate the key at console.groq.com and replace it here, then rebuild.
-const String kDefaultGroqApiKey =
-    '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';
+//   flutter build apk --release --dart-define=GROQ_API_KEY=gsk_...
+//
+// If it's not provided, the assistant shows its setup screen and each person
+// pastes their own free key from console.groq.com (stored only on their phone).
+//
+// SECURITY NOTE: a key passed this way still ships inside the APK, so anyone
+// who obtains the APK could extract it. Only share such builds with family.
+// If it is ever misused, regenerate the key at console.groq.com and rebuild.
+const String kDefaultGroqApiKey = String.fromEnvironment('GROQ_API_KEY');

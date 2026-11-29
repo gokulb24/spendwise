@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:intl/intl.dart';
 
 final NumberFormat _inr = NumberFormat.decimalPattern('en_IN');
@@ -60,10 +62,11 @@ String fyEndYm(String base) {
 }
 
 /// The list of selectable months: current month → end of financial year,
-/// plus any month that already has expenses, plus [currentMonth].
-/// Newest first.
-List<String> buildMonths(String currentMonth, Iterable<String> expenseMonths) {
-  final base = ym(DateTime.now());
+/// plus EVERY month that already has expenses (past ones included, so old
+/// months stay reachable), plus [currentMonth]. Newest first.
+List<String> buildMonths(String currentMonth, Iterable<String> expenseMonths,
+    {DateTime? now}) {
+  final base = ym(now ?? DateTime.now());
   final set = <String>{base, currentMonth};
   var m = base;
   final end = fyEndYm(base);
@@ -73,24 +76,24 @@ List<String> buildMonths(String currentMonth, Iterable<String> expenseMonths) {
     m = addMonths(m, 1);
   }
   for (final em in expenseMonths) {
-    if (em.compareTo(base) >= 0) set.add(em);
+    if (RegExp(r'^\d{4}-\d{2}$').hasMatch(em)) set.add(em);
   }
-  final list = set
-      .where((x) => x.compareTo(base) >= 0 || x == currentMonth)
-      .toList()
-    ..sort((a, b) => b.compareTo(a));
-  return list;
+  return set.toList()..sort((a, b) => b.compareTo(a));
 }
 
-/// Generate a 6-char invite code (unambiguous alphabet).
-String generateInviteCode([int seed = 0]) {
+/// Length of newly generated invite codes. Older families may still have
+/// 6-character codes, which keep working.
+const kInviteCodeLength = 8;
+
+/// Generate an invite code from an unambiguous alphabet using a
+/// cryptographically secure random source. The code is the secret that lets
+/// someone join a family, so it must not be predictable.
+String generateInviteCode([Random? random]) {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  // Deterministic-ish from microseconds; good enough for a family invite.
-  var v = DateTime.now().microsecondsSinceEpoch ^ (seed * 2654435761);
+  final rng = random ?? Random.secure();
   final sb = StringBuffer();
-  for (var i = 0; i < 6; i++) {
-    v = (v * 1103515245 + 12345) & 0x7fffffff;
-    sb.write(alphabet[v % alphabet.length]);
+  for (var i = 0; i < kInviteCodeLength; i++) {
+    sb.write(alphabet[rng.nextInt(alphabet.length)]);
   }
   return sb.toString();
 }

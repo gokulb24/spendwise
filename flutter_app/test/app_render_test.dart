@@ -8,6 +8,7 @@ import 'package:family_expense_tracker/state/app_model.dart';
 import 'package:family_expense_tracker/theme/app_theme.dart';
 import 'package:family_expense_tracker/theme/theme_controller.dart';
 import 'package:family_expense_tracker/services/app_lock.dart';
+import 'package:family_expense_tracker/screens/dashboard_tab.dart';
 import 'package:family_expense_tracker/screens/home_shell.dart';
 
 void main() {
@@ -68,6 +69,42 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Expenses'), findsWidgets);
     expect(find.text('Supermarket run'), findsOneWidget);
+
+    // Top bar: Settings has its own button; the avatar is account & family.
+    expect(find.byTooltip('Settings'), findsOneWidget);
+    expect(find.byTooltip('Account & family'), findsOneWidget);
+
+    // Four tabs: Reports was folded into the Dashboard.
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    expect(find.text('Reports'), findsNothing);
+
+    // Dashboard: only the two number tiles not shown elsewhere, and the
+    // monthly PDF card at the bottom.
+    await tester.tap(find.byIcon(Icons.dashboard_outlined));
+    await tester.pumpAndSettle();
+    // Today's plan sits at the top of the Dashboard.
+    expect(find.text("Today's plan"), findsOneWidget);
+    final dash = find
+        .descendant(
+            of: find.byType(DashboardTab), matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(find.text('NET SAVINGS'), 300,
+        scrollable: dash);
+    expect(find.text('REMAINING'), findsOneWidget);
+    expect(find.text('NET SAVINGS'), findsOneWidget);
+    expect(find.text('TOTAL BUDGET'), findsNothing);
+    expect(find.text('TOTAL SPENT'), findsNothing);
+    // The dashboard list builds lazily, so scroll it (not the hidden tabs).
+    await tester.scrollUntilVisible(find.text('Monthly report'), 300,
+        scrollable: dash);
+    expect(find.text('Monthly report'), findsOneWidget);
+
+    // MoneyHub has the To-do list (it replaced Reminders).
+    await tester.tap(find.byIcon(Icons.account_balance_wallet_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('To-do'), findsOneWidget);
+    expect(find.text('Reminders'), findsNothing);
+    expect(tester.takeException(), isNull);
 
     model.dispose();
   });

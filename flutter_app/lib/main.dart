@@ -1,6 +1,8 @@
 import 'package:dynamic_color/dynamic_color.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:provider/provider.dart';
 
@@ -16,6 +18,11 @@ import 'widgets/app_lock_gate.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Show the bundled title font's licence on Settings > About > licences.
+  LicenseRegistry.addLicense(() async* {
+    final text = await rootBundle.loadString('assets/fonts/GrandHotel-OFL.txt');
+    yield LicenseEntryWithLineBreaks(['Grand Hotel font'], text);
+  });
   final themeController = ThemeController();
   await themeController.load();
   final appLock = AppLock();
@@ -57,11 +64,14 @@ class FamilyExpenseApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: themeController),
         ChangeNotifierProvider.value(value: appLock),
       ],
+      // Material You: colours come from the phone's wallpaper (Android 12+),
+      // falling back to a deep sapphire. The premium glass styling is built
+      // on top of whichever single hue that gives.
       child: DynamicColorBuilder(
         builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-          final lightScheme = lightDynamic ??
+          final lightScheme = lightDynamic?.harmonized() ??
               ColorScheme.fromSeed(seedColor: kBrandSeed);
-          final darkScheme = darkDynamic ??
+          final darkScheme = darkDynamic?.harmonized() ??
               ColorScheme.fromSeed(
                   seedColor: kBrandSeed, brightness: Brightness.dark);
           return Consumer<ThemeController>(

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:provider/provider.dart';
 
 import '../services/notification_service.dart';
@@ -10,7 +11,7 @@ import 'expenses_tab.dart';
 import 'goals_tab.dart';
 import 'money_hub_tab.dart';
 import 'profile_tab.dart';
-import 'reports_tab.dart';
+import 'settings_screen.dart';
 
 /// Root of the signed-in experience: a top bar (SpendWise + profile avatar),
 /// Material 3 NavigationBar tabs and the Add-expense FAB.
@@ -23,6 +24,21 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _index = 0;
 
+  /// The Add button collapses to a round "+" while scrolling down, so it
+  /// doesn't cover content, and expands again when scrolling up.
+  bool _fabExtended = true;
+
+  bool _onScroll(UserScrollNotification n) {
+    if (n.metrics.axis != Axis.vertical) return false;
+    final extend = switch (n.direction) {
+      ScrollDirection.reverse => false,
+      ScrollDirection.forward => true,
+      ScrollDirection.idle => n.metrics.pixels <= 0 ? true : _fabExtended,
+    };
+    if (extend != _fabExtended) setState(() => _fabExtended = extend);
+    return false;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -32,7 +48,10 @@ class _HomeShellState extends State<HomeShell> {
     });
   }
 
-  void _goToTab(int i) => setState(() => _index = i);
+  void _goToTab(int i) => setState(() {
+        _index = i;
+        _fabExtended = true;
+      });
 
   void _openProfile(AppModel m) {
     Navigator.of(context).push(MaterialPageRoute(
@@ -51,20 +70,43 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        title: Text('SpendWise',
-            style: context.texts.titleLarge
-                ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: 0.2)),
+        // Settings on the left, account & family on the right, so the
+        // SpendWise title stays centred between them.
+        leading: IconButton(
+          tooltip: 'Settings',
+          icon: const Icon(Icons.settings_outlined),
+          onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SettingsScreen())),
+        ),
+        // Other tabs have their own large heading, so the brand title only
+        // shows on the Dashboard instead of repeating above every tab.
+        title: _index == 0
+            ? Text('SpendWise',
+                style: TextStyle(
+                    fontFamily: 'GrandHotel',
+                    fontWeight: FontWeight.w400,
+                    fontSize: 34,
+                    color: scheme.onSurface))
+            : null,
         actions: [
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: Tooltip(
-              message: 'Profile',
+              message: 'Account & family',
               child: InkWell(
                 borderRadius: BorderRadius.circular(22),
                 onTap: () => _openProfile(m),
                 child: CircleAvatar(
                   radius: 18,
                   backgroundColor: scheme.primaryContainer,
+                  // Google account photo when there is one, like Google apps.
+                  foregroundImage: m.user?.photoURL == null
+                      ? null
+                      : NetworkImage(m.user!.photoURL!),
+                  // Offline or a broken link: just show the initial.
+                  onForegroundImageError: m.user?.photoURL == null
+                      ? null
+                      : (_, _) {},
                   child: Text(initial,
                       style: context.texts.titleMedium?.copyWith(
                           color: scheme.onPrimaryContainer,
@@ -75,21 +117,25 @@ class _HomeShellState extends State<HomeShell> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _index,
-        children: [
-          DashboardTab(onSeeAllExpenses: () => _goToTab(1)),
-          const ExpensesTab(),
-          const GoalsTab(),
-          const ReportsTab(),
-          const MoneyHubTab(),
-        ],
+      body: NotificationListener<UserScrollNotification>(
+        onNotification: _onScroll,
+        child: IndexedStack(
+          index: _index,
+          children: [
+            DashboardTab(onSeeAllExpenses: () => _goToTab(1)),
+            const ExpensesTab(),
+            const GoalsTab(),
+            const MoneyHubTab(),
+          ],
+        ),
       ),
       floatingActionButton: AnimatedScale(
         duration: const Duration(milliseconds: 200),
         scale: showFab ? 1 : 0,
         child: FloatingActionButton.extended(
           heroTag: 'addExpenseFab',
+          isExtended: _fabExtended,
+          tooltip: 'Add expense',
           onPressed: () =>
               showEditExpense(context, context.read<AppModel>(), null),
           icon: const Icon(Icons.add),
@@ -112,10 +158,6 @@ class _HomeShellState extends State<HomeShell> {
               icon: Icon(Icons.savings_outlined),
               selectedIcon: Icon(Icons.savings),
               label: 'Goals'),
-          NavigationDestination(
-              icon: Icon(Icons.assessment_outlined),
-              selectedIcon: Icon(Icons.assessment),
-              label: 'Reports'),
           NavigationDestination(
               icon: Icon(Icons.account_balance_wallet_outlined),
               selectedIcon: Icon(Icons.account_balance_wallet),
