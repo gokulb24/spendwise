@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../data/constants.dart';
 import '../models/recurring.dart';
+import '../services/notification_service.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/format.dart';
@@ -97,6 +98,16 @@ class _RecurringCard extends StatelessWidget {
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
+                const SizedBox(height: 2),
+                if (r.active)
+                  Text(
+                    'Repeats '
+                    '${repeatLabel(r.frequency, DateTime.tryParse(r.nextDate) ?? DateTime.now(), r.anchorDay)}'
+                    '${AlertPrefs.bills ? ' · reminder the day before and on the day' : ' · reminders off in Settings'}',
+                    style: context.texts.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
                 const SizedBox(height: 2),
                 Text(
                   r.active ? 'Next: ${fmtDay(r.nextDate)}' : 'Paused',
@@ -208,6 +219,8 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
         frequency: _freq,
         nextDate: ymd(_next),
         active: widget.recurring?.active ?? true,
+        // Remember the day picked (e.g. the 31st) so it doesn't drift.
+        day: _next.day,
       ),
     );
     if (mounted) Navigator.pop(context);

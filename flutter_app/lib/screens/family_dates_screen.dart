@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../models/family_extras.dart';
+import '../services/notification_service.dart';
 import '../state/app_model.dart';
 import '../theme/app_theme.dart';
 import '../utils/family_logic.dart';
@@ -83,6 +84,9 @@ class FamilyDatesScreen extends StatelessWidget {
                             f.type == 'Birthday'
                                 ? 'turns $years'
                                 : '$years years',
+                          AlertPrefs.dates
+                              ? 'reminds you every year'
+                              : 'reminders off in Settings',
                         ].join(' · ')),
                         trailing: Text(when,
                             style: context.texts.labelMedium?.copyWith(
