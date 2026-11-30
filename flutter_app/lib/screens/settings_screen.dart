@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:provider/provider.dart';
@@ -44,6 +45,7 @@ class _SettingsScreenState extends State<SettingsScreen>
   }
 
   Future<void> _refreshNotif() async {
+    if (kIsWeb) return; // reminders ring on phones, not in the browser
     final on = await NotificationService.areEnabled();
     if (mounted) setState(() => _notifBlocked = !on);
   }
@@ -75,26 +77,30 @@ class _SettingsScreenState extends State<SettingsScreen>
             subtitle: _themeLabel(mode),
             onTap: () => _open(const _AppearancePage()),
           ),
-          _SettingsRow(
-            icon: Icons.notifications_outlined,
-            title: 'Alerts',
-            subtitle: [
-              if (AlertPrefs.bills) 'Bills',
-              if (AlertPrefs.budgets) 'Budgets',
-              if (AlertPrefs.dates) 'Important dates',
-            ].join(', ').let((s) => s.isEmpty ? 'All off' : s),
-            onTap: () async {
-              await Navigator.of(context).push(
-                  MaterialPageRoute(builder: (_) => const _AlertsPage()));
-              if (mounted) setState(() {});
-            },
-          ),
-          _SettingsRow(
-            icon: Icons.lock_outline,
-            title: 'Security',
-            subtitle: lockOn ? 'App lock on' : 'App lock off',
-            onTap: () => _open(const _SecurityPage()),
-          ),
+          // Alerts and app lock are phone features.
+          if (!kIsWeb)
+            _SettingsRow(
+              icon: Icons.notifications_outlined,
+              title: 'Alerts',
+              subtitle: [
+                if (AlertPrefs.bills) 'Bills',
+                if (AlertPrefs.budgets) 'Budgets',
+                if (AlertPrefs.dates) 'Important dates',
+              ].join(', ').let((s) => s.isEmpty ? 'All off' : s),
+              onTap: () async {
+                await Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const _AlertsPage()));
+                if (mounted) setState(() {});
+              },
+            ),
+          if (!kIsWeb)
+            _SettingsRow(
+              icon: Icons.lock_outline,
+              title: 'Security',
+              subtitle: lockOn ? 'App lock on' : 'App lock off',
+              onTap: () => _open(const _SecurityPage()),
+            ),
           FutureBuilder<PackageInfo>(
             future: PackageInfo.fromPlatform(),
             builder: (context, snap) => _SettingsRow(
@@ -113,10 +119,10 @@ class _SettingsScreenState extends State<SettingsScreen>
 }
 
 String _themeLabel(ThemeMode m) => switch (m) {
-      ThemeMode.system => 'Auto (follows your phone)',
-      ThemeMode.light => 'Light',
-      ThemeMode.dark => 'Dark',
-    };
+  ThemeMode.system => 'Auto (follows your phone)',
+  ThemeMode.light => 'Light',
+  ThemeMode.dark => 'Dark',
+};
 
 class _SettingsRow extends StatelessWidget {
   final IconData icon;
@@ -139,9 +145,12 @@ class _SettingsRow extends StatelessWidget {
       contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
       leading: Icon(icon, color: iconColor ?? scheme.primary),
       title: Text(title, style: context.texts.titleMedium),
-      subtitle: Text(subtitle,
-          style: context.texts.bodyMedium
-              ?.copyWith(color: scheme.onSurfaceVariant)),
+      subtitle: Text(
+        subtitle,
+        style: context.texts.bodyMedium?.copyWith(
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
       onTap: onTap,
     );
   }
@@ -157,8 +166,12 @@ class _AppearancePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = context.watch<ThemeController>();
     const options = [
-      (ThemeMode.system, Icons.brightness_auto_outlined, 'Auto',
-        'Light or dark, following your phone\'s setting'),
+      (
+        ThemeMode.system,
+        Icons.brightness_auto_outlined,
+        'Auto',
+        'Light or dark, following your phone\'s setting',
+      ),
       (ThemeMode.light, Icons.light_mode_outlined, 'Light', 'Always light'),
       (ThemeMode.dark, Icons.dark_mode_outlined, 'Dark', 'Always dark'),
     ];
@@ -175,8 +188,10 @@ class _AppearancePage extends StatelessWidget {
             for (final (mode, icon, label, hint) in options)
               RadioListTile<ThemeMode>(
                 value: mode,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 2),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 2,
+                ),
                 secondary: Icon(icon),
                 title: Text(label),
                 subtitle: Text(hint),
@@ -214,38 +229,55 @@ class _AlertsPageState extends State<_AlertsPage> {
   @override
   Widget build(BuildContext context) {
     final scheme = context.scheme;
-    Widget tile(IconData icon, String title, String sub, bool value,
-            ValueChanged<bool> on) =>
-        SwitchListTile(
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-          secondary: Icon(icon, color: scheme.primary),
-          title: Text(title),
-          subtitle: Text(sub),
-          value: value,
-          onChanged: on,
-        );
+    Widget tile(
+      IconData icon,
+      String title,
+      String sub,
+      bool value,
+      ValueChanged<bool> on,
+    ) => SwitchListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+      secondary: Icon(icon, color: scheme.primary),
+      title: Text(title),
+      subtitle: Text(sub),
+      value: value,
+      onChanged: on,
+    );
     return Scaffold(
       appBar: AppBar(title: const Text('Alerts')),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
-          tile(Icons.receipt_long_outlined, 'Bills, EMIs & premiums',
-              'The day before a recurring bill or EMI, and a week and a day before an insurance premium',
-              AlertPrefs.bills, (v) => _set(bills: v)),
-          tile(Icons.pie_chart_outline, 'Budgets & allowances',
-              'When a category budget or a person\'s allowance reaches 80% and 100%',
-              AlertPrefs.budgets, (v) => _set(budgets: v)),
-          tile(Icons.cake_outlined, 'Birthdays & anniversaries',
-              'The evening before and the morning of each family date',
-              AlertPrefs.dates, (v) => _set(dates: v)),
+          tile(
+            Icons.receipt_long_outlined,
+            'Bills, EMIs & premiums',
+            'The day before a recurring bill or EMI, and a week and a day before an insurance premium',
+            AlertPrefs.bills,
+            (v) => _set(bills: v),
+          ),
+          tile(
+            Icons.pie_chart_outline,
+            'Budgets & allowances',
+            'When a category budget or a person\'s allowance reaches 80% and 100%',
+            AlertPrefs.budgets,
+            (v) => _set(budgets: v),
+          ),
+          tile(
+            Icons.cake_outlined,
+            'Birthdays & anniversaries',
+            'The evening before and the morning of each family date',
+            AlertPrefs.dates,
+            (v) => _set(dates: v),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
             child: Text(
-                'These are for this phone only; each family member chooses '
-                'their own. Your to-do alerts are always on.',
-                style: context.texts.bodySmall
-                    ?.copyWith(color: scheme.onSurfaceVariant)),
+              'These are for this phone only; each family member chooses '
+              'their own. Your to-do alerts are always on.',
+              style: context.texts.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
           ),
         ],
       ),
@@ -264,22 +296,34 @@ class _SecurityPage extends StatelessWidget {
     final messenger = ScaffoldMessenger.of(context);
     if (value) {
       if (!await lock.deviceCanAuthenticate()) {
-        messenger.showSnackBar(const SnackBar(
+        messenger.showSnackBar(
+          const SnackBar(
             duration: Duration(seconds: 5),
-            content: Text('Set up a fingerprint or screen lock (PIN/password) '
-                'on your phone first, then enable this.')));
+            content: Text(
+              'Set up a fingerprint or screen lock (PIN/password) '
+              'on your phone first, then enable this.',
+            ),
+          ),
+        );
         return;
       }
       await lock.setEnabled(true);
       final ok = await lock.authenticate(); // confirm it works
       if (!ok) {
         await lock.setEnabled(false); // couldn't verify — leave it off
-        messenger.showSnackBar(const SnackBar(
-            content: Text('Couldn\'t verify — app lock left off.')));
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Couldn\'t verify — app lock left off.'),
+          ),
+        );
       } else {
-        messenger.showSnackBar(const SnackBar(
+        messenger.showSnackBar(
+          const SnackBar(
             content: Text(
-                'App lock on. You\'ll unlock each time you open the app.')));
+              'App lock on. You\'ll unlock each time you open the app.',
+            ),
+          ),
+        );
       }
     } else {
       await lock.setEnabled(false);
@@ -295,13 +339,16 @@ class _SecurityPage extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 8),
         children: [
           SwitchListTile(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 20,
+              vertical: 4,
+            ),
             secondary: Icon(Icons.fingerprint, color: scheme.primary),
             title: const Text('App lock'),
             subtitle: const Text(
-                'Ask for your fingerprint or phone PIN each time SpendWise '
-                'opens'),
+              'Ask for your fingerprint or phone PIN each time SpendWise '
+              'opens',
+            ),
             value: context.watch<AppLock>().enabled,
             onChanged: (v) => _toggleLock(context, v),
           ),
@@ -332,38 +379,54 @@ class _AboutPage extends StatelessWidget {
               Center(
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(22),
-                  child: Image.asset('assets/logo.png',
-                      width: 88, height: 88, fit: BoxFit.cover),
+                  child: Image.asset(
+                    'assets/logo.png',
+                    width: 88,
+                    height: 88,
+                    fit: BoxFit.cover,
+                  ),
                 ),
               ),
               const SizedBox(height: 14),
               Center(
-                child: Text('SpendWise',
-                    style: context.texts.headlineSmall
-                        ?.copyWith(fontWeight: FontWeight.w700)),
+                child: Text(
+                  'SpendWise',
+                  style: context.texts.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
               ),
               Center(
-                child: Text('Version $version',
-                    style: context.texts.bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
+                child: Text(
+                  'Version $version',
+                  style: context.texts.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 32),
                 child: Text(
-                    'Track your family\'s spending, budgets, goals, loans '
-                    'and insurance fund together.',
-                    textAlign: TextAlign.center,
-                    style: context.texts.bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant)),
+                  'Track your family\'s spending, budgets, goals, loans '
+                  'and insurance fund together.',
+                  textAlign: TextAlign.center,
+                  style: context.texts.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ),
               const SizedBox(height: 24),
               const Divider(height: 1),
               ListTile(
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                leading: Icon(Icons.description_outlined,
-                    color: scheme.primary),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 4,
+                ),
+                leading: Icon(
+                  Icons.description_outlined,
+                  color: scheme.primary,
+                ),
                 title: const Text('Open-source licences'),
                 subtitle: const Text('Software and fonts SpendWise uses'),
                 onTap: () => showLicensePage(

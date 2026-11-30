@@ -35,10 +35,13 @@ Future<void> main() async {
         options: DefaultFirebaseOptions.currentPlatform);
     // serverClientId = the project's WEB OAuth client id, required so Google
     // Sign-In returns an ID token that Firebase Auth accepts on Android.
-    await GoogleSignIn.instance.initialize(
-      serverClientId:
-          '765758847064-h4mo5jv29ctu3m6errbfhu0k6upv4a71.apps.googleusercontent.com',
-    );
+    // (Phones only: the web version signs in with Firebase's pop-up.)
+    if (!kIsWeb) {
+      await GoogleSignIn.instance.initialize(
+        serverClientId:
+            '765758847064-h4mo5jv29ctu3m6errbfhu0k6upv4a71.apps.googleusercontent.com',
+      );
+    }
     firebaseReady = true;
   } catch (_) {
     firebaseReady = false; // keys not filled in yet — see BUILD-ANDROID.md

@@ -158,6 +158,16 @@ class AppModel extends ChangeNotifier {
 
   /// Sign in (or sign up, on first use) with a Google account.
   Future<void> signInWithGoogle() async {
+    // In a browser, Firebase's own Google pop-up does the whole sign-in.
+    if (kIsWeb) {
+      final cred = await _auth.signInWithPopup(GoogleAuthProvider());
+      final u = cred.user!;
+      await _db.collection('users').doc(u.uid).set(
+          {'name': u.displayName ?? '', 'email': u.email ?? ''},
+          SetOptions(merge: true));
+      user = _auth.currentUser;
+      return;
+    }
     final account = await GoogleSignIn.instance.authenticate();
     final idToken = account.authentication.idToken;
     if (idToken == null) {
@@ -180,7 +190,7 @@ class AppModel extends ChangeNotifier {
     _clearData();
     family = null;
     try {
-      await GoogleSignIn.instance.signOut();
+      if (!kIsWeb) await GoogleSignIn.instance.signOut();
     } catch (_) {
       // not signed in with Google — fine to ignore
     }

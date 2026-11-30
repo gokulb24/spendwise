@@ -92,9 +92,13 @@ class _AuthScreenState extends State<AuthScreen> {
       // (e.g. an unregistered signing fingerprint) as "canceled".
       debugPrint('Google sign-in failed: $e');
       final desc = e is GoogleSignInException ? (e.description ?? '') : '';
-      final userCancelled = e is GoogleSignInException &&
-          e.code == GoogleSignInExceptionCode.canceled &&
-          (desc.isEmpty || desc.toLowerCase().contains('cancel'));
+      final userCancelled = (e is GoogleSignInException &&
+              e.code == GoogleSignInExceptionCode.canceled &&
+              (desc.isEmpty || desc.toLowerCase().contains('cancel'))) ||
+          // Web: the Google pop-up was closed.
+          (e is FirebaseAuthException &&
+              (e.code == 'popup-closed-by-user' ||
+                  e.code == 'cancelled-popup-request'));
       if (!userCancelled) {
         setState(() => _error = e is GoogleSignInException
             ? 'Google sign-in failed: ${desc.isEmpty ? e.code.name : desc}'
