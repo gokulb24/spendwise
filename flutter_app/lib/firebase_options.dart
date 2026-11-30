@@ -24,12 +24,13 @@ class DefaultFirebaseOptions {
   }
 
   static const FirebaseOptions web = FirebaseOptions(
-    apiKey: 'REPLACE_ME',
-    appId: 'REPLACE_ME',
-    messagingSenderId: 'REPLACE_ME',
-    projectId: 'REPLACE_ME',
-    authDomain: 'REPLACE_ME.firebaseapp.com',
-    storageBucket: 'REPLACE_ME.appspot.com',
+    apiKey: 'AIzaSyBkC7jH2BOjdqNvlKDWRKwq1lsIB1mVaH8',
+    appId: '1:765758847064:web:194c3fc80b93c7a530322d',
+    messagingSenderId: '765758847064',
+    projectId: 'family-expenses-2b31c',
+    authDomain: 'family-expenses-2b31c.firebaseapp.com',
+    storageBucket: 'family-expenses-2b31c.firebasestorage.app',
+    measurementId: 'G-LFPXK9T776',
   );
 
   static const FirebaseOptions android = FirebaseOptions(

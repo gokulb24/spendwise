@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -79,7 +80,8 @@ class _TodoScreenState extends State<TodoScreen> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
-          if (!_notifOn) _notifBanner(context),
+          // In a browser, reminders still ring on your phone.
+          if (!_notifOn && !kIsWeb) _notifBanner(context),
           Expanded(
             child: m.todos.isEmpty
                 ? _empty(context, m)

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Build a signed release APK and send it to the family via Firebase App
-# Distribution. Family members get a notification + email to update.
+# Release an update everywhere: build a signed APK and send it to the family
+# via Firebase App Distribution (they get a notification to update), then
+# build the web version and publish it to Firebase Hosting
+# (https://family-expenses-2b31c.web.app). Set SKIP_WEB=1 to skip the web.
 #
 #   tool/release_android.sh "What changed in this version"
 #
@@ -25,3 +27,9 @@ flutter build apk --release
 "$FIREBASE" appdistribution:distribute build/app/outputs/flutter-apk/app-release.apk \
   --app "$APP_ID" --project "$PROJECT" \
   --groups "$GROUP" --release-notes "$NOTES"
+
+if [ "${SKIP_WEB:-}" != "1" ]; then
+  echo "Publishing the web version…"
+  flutter build web --release
+  "$FIREBASE" deploy --only hosting --project "$PROJECT"
+fi
