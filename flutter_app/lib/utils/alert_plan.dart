@@ -32,7 +32,7 @@ DateTime _nextMonthly(DateTime from, int anchorDay) {
 /// before) and "due today" (9 am on the day).
 ///
 /// [next] is the next due date, [anchorDay] the day of the month it was set
-/// up for, [frequency] one of daily/weekly/monthly/quarterly/yearly.
+/// up for, [frequency] one of daily/weekly/monthly/bimonthly/quarterly/yearly.
 List<PlannedAlert> billAlerts({
   required String key,
   required String name,
@@ -85,6 +85,8 @@ List<PlannedAlert> billAlerts({
         ];
       }
       return oneByOne(8, (d) => d.add(const Duration(days: 7)));
+    case 'bimonthly':
+      return oneByOne(6, (d) => addMonthsClamped(d, 2, day: anchorDay));
     case 'quarterly':
       return oneByOne(4, (d) => addMonthsClamped(d, 3, day: anchorDay));
     case 'yearly':

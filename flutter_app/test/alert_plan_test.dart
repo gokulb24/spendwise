@@ -4,6 +4,7 @@ import 'package:family_expense_tracker/models/family_extras.dart';
 import 'package:family_expense_tracker/models/recurring.dart';
 import 'package:family_expense_tracker/services/notification_service.dart';
 import 'package:family_expense_tracker/utils/alert_plan.dart';
+import 'package:family_expense_tracker/utils/format.dart';
 
 final _now = DateTime(2026, 11, 29, 10);
 
@@ -53,6 +54,23 @@ void main() {
       expect(befores, hasLength(12));
       expect(befores.map((x) => x.when),
           containsAll([DateTime(2026, 11, 30, 9), DateTime(2027, 2, 28, 9)]));
+    });
+
+    test('every 2 months on the 31st: six due dates booked, clamped', () {
+      final a = _bill('bimonthly', DateTime(2026, 12, 31), 31);
+      expect(a, hasLength(12)); // 6 due dates x 2
+      final days = a
+          .where((x) => x.title.endsWith('today'))
+          .map((x) => x.when)
+          .toList();
+      expect(days, [
+        DateTime(2026, 12, 31, 9),
+        DateTime(2027, 2, 28, 9),
+        DateTime(2027, 4, 30, 9),
+        DateTime(2027, 6, 30, 9),
+        DateTime(2027, 8, 31, 9),
+        DateTime(2027, 10, 31, 9),
+      ]);
     });
 
     test('a bill that starts months from now does not ring early', () {
@@ -108,6 +126,12 @@ void main() {
     }
     expect(seen, ['2027-02-28', '2027-03-31', '2027-04-30', '2027-05-31']);
     expect(Recurring.advance('2028-02-29', 'yearly', anchorDay: 29), '2029-02-28');
+    expect(Recurring.advance('2026-12-07', 'bimonthly'), '2027-02-07');
+    expect(Recurring.advance('2027-02-28', 'bimonthly', anchorDay: 31), '2027-04-30');
+    expect(repeatLabel('bimonthly', DateTime(2027, 2, 7), 7),
+        'every 2 months on the 7th');
+    expect(frequencyName('bimonthly'), 'Every 2 months');
+    expect(frequencyName('quarterly'), 'Quarterly');
     expect(Recurring.advance('2031-02-28', 'yearly', anchorDay: 29), '2032-02-29');
   });
 }

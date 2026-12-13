@@ -34,7 +34,7 @@ void main() {
 
     // One row per section, each showing its current value.
     expect(find.text('Appearance'), findsOneWidget);
-    expect(find.text('Light'), findsOneWidget); // light grey is the default
+    expect(find.text('Dark'), findsOneWidget); // dark is the default
     expect(find.text('Security'), findsOneWidget);
     expect(find.text('App lock off'), findsOneWidget);
     expect(find.text('About'), findsOneWidget);

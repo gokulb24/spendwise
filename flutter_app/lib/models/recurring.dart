@@ -5,6 +5,7 @@ const List<String> kFrequencies = [
   'daily',
   'weekly',
   'monthly',
+  'bimonthly', // every 2 months
   'quarterly',
   'yearly',
 ];
@@ -68,7 +69,7 @@ class Recurring {
       };
 
   /// The date after [from] (yyyy-MM-dd) for this frequency. Monthly,
-  /// quarterly and yearly keep [anchorDay] (default: from's day), clamped to
+  /// every-2-months, quarterly and yearly keep [anchorDay] (default: from's day), clamped to
   /// the month's length: 31 Jan -> 28 Feb -> 31 Mar, never 3 Mar.
   static String advance(String from, String frequency, {int? anchorDay}) {
     final d = DateTime.parse(from);
@@ -76,6 +77,7 @@ class Recurring {
     final n = switch (frequency) {
       'daily' => d.add(const Duration(days: 1)),
       'weekly' => d.add(const Duration(days: 7)),
+      'bimonthly' => addMonthsClamped(d, 2, day: day),
       'quarterly' => addMonthsClamped(d, 3, day: day),
       'yearly' => addMonthsClamped(d, 12, day: day),
       _ => addMonthsClamped(d, 1, day: day), // monthly

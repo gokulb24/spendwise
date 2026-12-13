@@ -93,7 +93,7 @@ class _RecurringCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${inr(r.amt)} · ${r.frequency[0].toUpperCase()}${r.frequency.substring(1)} · ${r.mem}',
+                  '${inr(r.amt)} · ${frequencyName(r.frequency)} · ${r.mem}',
                   style: context.texts.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
@@ -257,31 +257,24 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
               ),
             ),
             const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: TextField(
-                    controller: _amt,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                      labelText: 'Amount',
-                      prefixText: '₹ ',
-                      hintText: '0',
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _dd(
-                    'Frequency',
-                    kFrequencies,
-                    _freq,
-                    Icons.repeat,
-                    (v) => setState(() => _freq = v!),
-                    capitalize: true,
-                  ),
-                ),
-              ],
+            TextField(
+              controller: _amt,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Amount',
+                prefixText: '₹ ',
+                hintText: '0',
+              ),
+            ),
+            const SizedBox(height: 12),
+            // Full width so "Every 2 months" is never cut off.
+            _dd(
+              'Frequency',
+              kFrequencies,
+              _freq,
+              Icons.repeat,
+              (v) => setState(() => _freq = v!),
+              capitalize: true,
             ),
             const SizedBox(height: 12),
             _dd(
@@ -356,7 +349,7 @@ class _RecurringEditorSheetState extends State<_RecurringEditorSheet> {
             (e) => DropdownMenuItem(
               value: e,
               child: Text(
-                capitalize ? '${e[0].toUpperCase()}${e.substring(1)}' : e,
+                capitalize ? frequencyName(e) : e,
                 overflow: TextOverflow.ellipsis,
               ),
             ),

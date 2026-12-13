@@ -124,6 +124,13 @@ String ordinal(int n) {
   };
 }
 
+/// How a repeat frequency is shown: "Monthly", "Every 2 months"…
+String frequencyName(String frequency) => switch (frequency) {
+      'bimonthly' => 'Every 2 months',
+      '' => '',
+      _ => '${frequency[0].toUpperCase()}${frequency.substring(1)}',
+    };
+
 /// "every month on the 7th", "every Monday", "every year on 8 Jul"…
 String repeatLabel(String frequency, DateTime next, int anchorDay) {
   final day = anchorDay > 28
@@ -132,6 +139,7 @@ String repeatLabel(String frequency, DateTime next, int anchorDay) {
   return switch (frequency) {
     'daily' => 'every day',
     'weekly' => 'every ${DateFormat('EEEE').format(next)}',
+    'bimonthly' => 'every 2 months on $day',
     'quarterly' => 'every 3 months on $day',
     'yearly' => 'every year on ${DateFormat('d MMM').format(next)}',
     _ => 'every month on $day',

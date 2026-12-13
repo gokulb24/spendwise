@@ -1143,7 +1143,7 @@ class AppModel extends ChangeNotifier {
         alerts.addAll(billAlerts(
             key: 'bill:${r.id}',
             name: r.desc,
-            detail: '${inr(r.amt)} · ${r.frequency} bill',
+            detail: '${inr(r.amt)} · ${frequencyName(r.frequency).toLowerCase()} bill',
             frequency: r.frequency,
             next: d,
             anchorDay: r.anchorDay,
