@@ -1,4 +1,3 @@
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -69,16 +68,13 @@ class FamilyExpenseApp extends StatelessWidget {
         ChangeNotifierProvider.value(value: themeController),
         ChangeNotifierProvider.value(value: appLock),
       ],
-      // Material You: colours come from the phone's wallpaper (Android 12+),
-      // falling back to a deep sapphire. The premium glass styling is built
-      // on top of whichever single hue that gives.
-      child: DynamicColorBuilder(
-        builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-          final lightScheme = lightDynamic?.harmonized() ??
-              ColorScheme.fromSeed(seedColor: kBrandSeed);
-          final darkScheme = darkDynamic?.harmonized() ??
-              ColorScheme.fromSeed(
-                  seedColor: kBrandSeed, brightness: Brightness.dark);
+      // The phone's wallpaper colours are not used: the accent is always the
+      // app's green, on a dark (default) or light grey page.
+      child: Builder(
+        builder: (context) {
+          final lightScheme = ColorScheme.fromSeed(seedColor: kBrandSeed);
+          final darkScheme = ColorScheme.fromSeed(
+              seedColor: kBrandSeed, brightness: Brightness.dark);
           return Consumer<ThemeController>(
             builder: (context, tc, _) => MaterialApp(
               title: 'SpendWise',

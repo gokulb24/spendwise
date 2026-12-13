@@ -4,9 +4,9 @@ import 'aurora.dart';
 
 export 'aurora.dart';
 
-/// Fallback brand seed (a deep sapphire) used when the phone doesn't provide
-/// Material You dynamic colours.
-const Color kBrandSeed = Color(0xFF34558B);
+/// Brand seed: the app's green. The accent is fixed (not taken from the
+/// phone's wallpaper) so SpendWise always looks the same.
+const Color kBrandSeed = kAccentLight;
 
 /// Semantic colors (income/expense/warning) that adapt to light & dark.
 /// Exposed as a [ThemeExtension] so widgets read them from the active theme.
@@ -40,12 +40,12 @@ class AppSemantic extends ThemeExtension<AppSemantic> {
   );
 
   static const dark = AppSemantic(
-    positive: Color(0xFF8FD4AE),
-    negative: Color(0xFFF2A49C),
-    warning: Color(0xFFE8C77A),
-    positiveContainer: Color(0x1F8FD4AE),
-    negativeContainer: Color(0x1FF2A49C),
-    warningContainer: Color(0x1FE8C77A),
+    positive: Color(0xFF3DDC97),
+    negative: Color(0xFFFF7B72),
+    warning: Color(0xFFF2C14E),
+    positiveContainer: Color(0x243DDC97),
+    negativeContainer: Color(0x24FF7B72),
+    warningContainer: Color(0x24F2C14E),
   );
 
   @override
@@ -137,6 +137,18 @@ ThemeData buildAppTheme(ColorScheme base) {
       shadowColor: Colors.black.withValues(alpha: 0.2),
       surfaceTintColor: Colors.transparent,
       indicatorColor: scheme.secondaryContainer,
+      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(
+          color: s.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.onSurfaceVariant)),
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+          fontSize: 12,
+          fontWeight: s.contains(WidgetState.selected)
+              ? FontWeight.w700
+              : FontWeight.w500,
+          color: s.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.onSurfaceVariant)),
       elevation: 0,
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       height: 72,
@@ -159,14 +171,16 @@ ThemeData buildAppTheme(ColorScheme base) {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(64, 50),
-        side: BorderSide(color: scheme.outline),
+        foregroundColor: scheme.primary,
+        side: BorderSide(color: scheme.primary.withValues(alpha: 0.7)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: isDark ? const Color(0xFF141416) : const Color(0xFFF4F4F6),
+      fillColor: isDark ? const Color(0xFF15181C) : const Color(0xFFF4F4F6),
       isDense: true,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -220,6 +234,19 @@ ThemeData buildAppTheme(ColorScheme base) {
     ),
     menuTheme: MenuThemeData(
       style: MenuStyle(backgroundColor: WidgetStatePropertyAll(solid)),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: SegmentedButton.styleFrom(
+        selectedBackgroundColor: scheme.secondaryContainer,
+        selectedForegroundColor: scheme.primary,
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? scheme.onPrimary : null),
+      trackColor: WidgetStateProperty.resolveWith((s) =>
+          s.contains(WidgetState.selected) ? scheme.primary : null),
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,

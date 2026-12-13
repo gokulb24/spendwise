@@ -38,6 +38,16 @@ class SectionCard extends StatelessWidget {
             // titles are never cut off by a subtitle or trailing action.
             Row(
               children: [
+                // Green marker beside the title.
+                Container(
+                  width: 3,
+                  height: 18,
+                  margin: const EdgeInsets.only(right: 10),
+                  decoration: BoxDecoration(
+                    color: scheme.primary,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,

@@ -3,9 +3,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Holds the user's theme-mode choice (system / light / dark) and persists it.
 class ThemeController extends ChangeNotifier {
-  static const _key = 'themeMode';
-  // Light grey by default; Auto and Dark are in Settings > Appearance.
-  ThemeMode _mode = ThemeMode.light;
+  // A new key so every phone moves to the new dark look once; a choice made
+  // after that in Settings > Appearance is kept.
+  static const _key = 'themeMode.v2';
+  // Dark by default; Auto and Light are in Settings > Appearance.
+  ThemeMode _mode = ThemeMode.dark;
   ThemeMode get mode => _mode;
 
   Future<void> load() async {
@@ -14,7 +16,7 @@ class ThemeController extends ChangeNotifier {
       final v = prefs.getString(_key);
       _mode = ThemeMode.values.firstWhere(
         (m) => m.name == v,
-        orElse: () => ThemeMode.light,
+        orElse: () => ThemeMode.dark,
       );
       notifyListeners();
     } catch (_) {
